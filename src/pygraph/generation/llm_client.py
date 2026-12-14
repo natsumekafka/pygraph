@@ -1,0 +1,98 @@
+"""LLM client — Ollama only (local, free)."""
+
+from __future__ import annotations
+
+import httpx
+from tenacity import retry, stop_after_attempt, wait_exponential
+
+from pygraph.config import get_settings
+
+
+class LLMClient:
+    """
+    Async LLM client using local Ollama.
+
+    Usage::
+
+        client = LLMClient()
+        response = await client.complete("Explain this function...")
+    """
+
+    def __init__(self) -> None:
+        cfg = get_settings()
+        self.model = cfg.llm.model
+        self.base_url = cfg.ollama.base_url
+        self.timeout = cfg.ollama.timeout
+        self.temperature = cfg.llm.temperature
+        self.seed = cfg.llm.seed
+        self.max_tokens = cfg.llm.max_tokens
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        reraise=True,
+    )
+    async def complete(
+        self,
+        prompt: str,
+        system: str = "",
+        *,
+        think: bool = False,
+    ) -> str:
+        """Send a prompt to Ollama and return the response text."""
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            payload: dict = {
+                "model": self.model,
+                "stream": False,
+                "options": {
+                    "temperature": self.temperature,
+                    "seed": self.seed,
+                    "num_predict": self.max_tokens,
+                    "num_ctx": 4096,
+                },
+            }
+            if "qwen3" in self.model.lower():
+                payload["think"] = think
+            if system:
+                # Use chat API with system message for better results
+                payload["messages"] = [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ]
+                endpoint = f"{self.base_url}/api/chat"
+                resp = await client.post(endpoint, json=payload)
+                resp.raise_for_status()
+                return resp.json().get("message", {}).get("content", "")
+            else:
+                payload["prompt"] = prompt
+                endpoint = f"{self.base_url}/api/generate"
+                resp = await client.post(endpoint, json=payload)
+                resp.raise_for_status()
+                return resp.json().get("response", "")
+
+    async def list_models(self) -> list[str]:
+        """Return list of locally available Ollama models."""
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(f"{self.base_url}/api/tags")
+            resp.raise_for_status()
+            return [m["name"] for m in resp.json().get("models", [])]
+
+    async def is_available(self) -> bool:
+        """Check if Ollama server is running and reachable."""
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                resp = await client.get(f"{self.base_url}/api/tags")
+                return resp.status_code == 200
+        except Exception:
+            return False
+
+    async def unload(self) -> None:
+        """Release the LLM model from Ollama VRAM (`keep_alive=0`)."""
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                await client.post(
+                    f"{self.base_url}/api/generate",
+                    json={"model": self.model, "keep_alive": 0},
+                )
+        except Exception:
+            pass

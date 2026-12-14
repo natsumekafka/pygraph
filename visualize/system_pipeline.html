@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PyGraph — System Architecture &amp; Relation-Aware GraphRAG Pipeline</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --surface: #ffffff;
+    --surface-alt: #f0f3f6;
+    --border: #d0d7de;
+    --text: #1f2328;
+    --muted: #57606a;
+    --accent: #0969da;
+    --accent-soft: rgba(9, 105, 218, 0.10);
+    --green: #1a7f37;
+    --green-soft: rgba(26, 127, 55, 0.10);
+    --orange: #bc4c00;
+    --orange-soft: rgba(188, 76, 0, 0.10);
+    --purple: #8250df;
+    --purple-soft: rgba(130, 80, 223, 0.10);
+    --red: #cf222e;
+    --red-soft: rgba(207, 34, 46, 0.10);
+    --teal: #0e7c7b;
+    --teal-soft: rgba(14, 124, 123, 0.10);
+    --shadow: 0 4px 16px rgba(31, 35, 40, 0.08);
+    --code-bg: #f3f4f6;
+  }
+  body.dark {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface-alt: #1c2128;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --accent-soft: rgba(88, 166, 255, 0.14);
+    --green: #3fb950;
+    --green-soft: rgba(63, 185, 80, 0.14);
+    --orange: #f0883e;
+    --orange-soft: rgba(240, 136, 62, 0.14);
+    --purple: #bc8cff;
+    --purple-soft: rgba(188, 140, 255, 0.14);
+    --red: #f85149;
+    --red-soft: rgba(248, 81, 73, 0.14);
+    --teal: #2dd4bf;
+    --teal-soft: rgba(45, 212, 191, 0.14);
+    --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+    --code-bg: #010409;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.5;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  /* Header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: var(--shadow);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .logo-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    color: #fff;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    letter-spacing: -0.5px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .brand p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+  }
+  .pill.blue { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .pill.green { background: var(--green-soft); color: var(--green); border-color: transparent; }
+  .pill.purple { background: var(--purple-soft); color: var(--purple); border-color: transparent; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* Layout */
+  .container {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 20px 24px 48px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 370px;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 1120px) {
+    .container { grid-template-columns: 1fr; }
+    .inspector-sticky { position: static !important; }
+  }
+
+  .main-col { display: flex; flex-direction: column; gap: 20px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .card-title h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .phase-tag {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* Pipeline Flow */
+  .pipeline-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 4px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pipeline-section-label::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .flow-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  .node {
+    flex: 1 1 160px;
+    min-width: 155px;
+    background: var(--surface-alt);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    position: relative;
+  }
+  .node:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+  }
+  .node.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+    background: var(--surface);
+  }
+  .node-step {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .node-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .node-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .node code, .inspector code, .mini-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    background: var(--code-bg);
+    padding: 1px 4px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  .arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 18px;
+    font-weight: 700;
+    padding: 0 2px;
+    flex-shrink: 0;
+  }
+
+  /* Color borders for stages */
+  .c-blue .node-step { color: var(--accent); }
+  .c-green .node-step { color: var(--green); }
+  .c-orange .node-step { color: var(--orange); }
+  .c-purple .node-step { color: var(--purple); }
+  .c-teal .node-step { color: var(--teal); }
+  .c-red .node-step { color: var(--red); }
+
+  .node.highlight-p1 {
+    border-color: var(--green);
+    background: var(--green-soft);
+  }
+
+  /* 3-Store Grid */
+  .stores-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 10px;
+  }
+  @media (max-width: 720px) {
+    .stores-grid { grid-template-columns: 1fr; }
+  }
+
+  /* Retrieval Branch Comparison */
+  .strategies-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 8px;
+  }
+  @media (max-width: 900px) {
+    .strategies-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .strat-card {
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    background: var(--surface-alt);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .strat-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .strat-card.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface); }
+  .strat-card.p1 { border-color: var(--green); }
+  .strat-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 5px;
+    margin-bottom: 6px;
+  }
+
+  /* Tabs & Case Studies */
+  .tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .case-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 900px) {
+    .case-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .case-box {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    background: var(--surface-alt);
+    font-size: 12px;
+  }
+  .case-box.win {
+    border-color: var(--green);
+    background: var(--green-soft);
+  }
+  .case-box.warn {
+    border-color: var(--orange);
+    background: var(--orange-soft);
+  }
+  .case-box.fail {
+    border-color: var(--red);
+    background: var(--red-soft);
+  }
+  .case-box h4 {
+    margin: 0 0 6px;
+    font-size: 12.5px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .metric-mini {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  /* Formula Simulator */
+  .formula-box {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 13px;
+  }
+  .formula-math {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--surface);
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+    overflow-x: auto;
+  }
+  .sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 16px;
+  }
+  @media (max-width: 640px) {
+    .sliders-grid { grid-template-columns: 1fr; }
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  /* Benchmark Bars */
+  .bench-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin-top: 8px;
+  }
+  .bench-table th, .bench-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+  }
+  .bench-table th:first-child, .bench-table td:first-child { text-align: left; }
+  .bench-table th {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .bar-track {
+    width: 100%;
+    height: 8px;
+    background: var(--surface-alt);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-top: 3px;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+  }
+  .bar-fill.p1 { background: var(--green); }
+
+  /* Sticky Inspector */
+  .inspector-sticky {
+    position: sticky;
+    top: 76px;
+  }
+  .inspector h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    color: var(--accent);
+  }
+  .inspector .insp-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .insp-section {
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    margin-top: 10px;
+    font-size: 12px;
+  }
+  .insp-section h4 {
+    margin: 0 0 6px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+  }
+  .insp-list {
+    margin: 0;
+    padding-left: 16px;
+  }
+  .insp-list li { margin-bottom: 4px; }
+
+  .repo-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 850px) {
+    .repo-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .repo-item {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    background: var(--surface-alt);
+    font-size: 12px;
+  }
+  .repo-item strong { color: var(--accent); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo-badge">PG</div>
+    <div>
+      <h1>PyGraph — Relation-Aware GraphRAG Pipeline</h1>
+      <p>Kiến trúc tổng thể từ AST/Notebook Ingestion → MultiDiGraph → Query-Conditioned Retrieval (P1) → Grounded LLM &amp; Evaluation</p>
+    </div>
+  </div>
+  <div class="header-actions">
+    <span class="pill blue">Embed: qwen3-embedding:0.6b (1024d)</span>
+    <span class="pill purple">LLM: qwen2.5-coder:3b (temp=0.0)</span>
+    <span class="pill green">4 Repos: 2,802 vectors</span>
+    <button class="btn" id="themeBtn" onclick="toggleTheme()">☀️ Light</button>
+  </div>
+</header>
+
+<div class="container">
+  <div class="main-col">
+
+    <!-- SECTION 1: END-TO-END ARCHITECTURE PIPELINE -->
+    <section class="card">
+      <div class="card-title">
+        <h2><span>1. Sơ đồ Pipeline Hệ Thống End-to-End</span> <span class="phase-tag">Nhấp từng khối để xem chi tiết code</span></h2>
+        <div style="font-size:11px;color:var(--muted)">Phiên bản hiện tại: Phase 0–6 hoàn chỉnh</div>
+      </div>
+
+      <!-- Stage A: Offline Ingestion & Indexing -->
+      <div class="pipeline-section-label">Phần A — Offline Ingestion, Graph Construction &amp; Incremental Indexing (Phase 1–2)</div>
+      <div class="flow-row">
+        <div class="node c-blue selected" data-node="input" onclick="selectNode('input')">
+          <div class="node-step"><span>01 · Corpus</span><span>Input</span></div>
+          <div class="node-title">Python &amp; Notebooks</div>
+          <div class="node-sub">Quét đệ quy <code>.py</code> và <code>.ipynb</code> trong <code>repos/&lt;repo&gt;</code>, chuẩn hóa path <code>/</code>.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-blue" data-node="parser" onclick="selectNode('parser')">
+          <div class="node-step"><span>02 · Step 1A</span><span>AST + NB</span></div>
+          <div class="node-title">Parsers &amp; Chunker</div>
+          <div class="node-sub"><code>PythonParser</code> + <code>NotebookParser</code> trích Entities, direct calls, module exec, magic sanitize.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-purple" data-node="resolver" onclick="selectNode('resolver')">
+          <div class="node-step"><span>03 · Step 1B</span><span>2-Pass</span></div>
+          <div class="node-title">Two-Pass Resolver</div>
+          <div class="node-sub"><code>IMPORTS</code> → <code>INHERITS</code> (MRO) → <code>CALLS</code> + Constructor Binding; gắn <code>RESOLVED/UNRESOLVED/AMBIGUOUS</code>.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-teal" data-node="pipeline" onclick="selectNode('pipeline')">
+          <div class="node-step"><span>04 · Step 2</span><span>Hash Cache</span></div>
+          <div class="node-title">IndexingPipeline</div>
+          <div class="node-sub">Embed <code># File | Symbol</code> (batch 8) qua Ollama, lọc stale chunks khi file sửa/xóa.</div>
+        </div>
+      </div>
+
+      <!-- 3 Storage Layers -->
+      <div class="stores-grid">
+        <div class="node c-teal" data-node="graph_store" onclick="selectNode('graph_store')">
+          <div class="node-step"><span>Store 1</span><span>NetworkX</span></div>
+          <div class="node-title">KnowledgeGraph (MultiDiGraph)</div>
+          <div class="node-sub">Lưu đa cạnh <code>CONTAINS</code>, <code>IMPORTS</code>, <code>INHERITS</code>, <code>CALLS</code> → cache <code>data/cache/graph_*.pkl</code>.</div>
+        </div>
+        <div class="node c-teal" data-node="vector_store" onclick="selectNode('vector_store')">
+          <div class="node-step"><span>Store 2</span><span>ChromaDB</span></div>
+          <div class="node-title">VectorStore (HNSW Cosine)</div>
+          <div class="node-sub">Vector 1024 chiều theo collection <code>&lt;repo&gt;_chunks</code> trong <code>data/chroma/</code>.</div>
+        </div>
+        <div class="node c-teal" data-node="meta_store" onclick="selectNode('meta_store')">
+          <div class="node-step"><span>Store 3</span><span>SQLite</span></div>
+          <div class="node-title">MetadataStore</div>
+          <div class="node-sub">Lưu chunks, <code>content_hash</code>, <code>file_hashes</code>, provenance dòng &amp; <code>cell_index</code> tại <code>data/metadata.db</code>.</div>
+        </div>
+      </div>
+
+      <!-- Stage B: Online Query & Retrieval -->
+      <div class="pipeline-section-label" style="margin-top:18px">Phần B — Online Query Classification &amp; Retrieval Strategies (Phase 3–4 · Step 3)</div>
+      <div class="flow-row">
+        <div class="node c-orange" data-node="query" onclick="selectNode('query')">
+          <div class="node-step"><span>05 · Input</span><span>User Q</span></div>
+          <div class="node-title">Natural-Language Query</div>
+          <div class="node-sub">Hỗ trợ tiếng Anh &amp; Việt (câu hỏi cấu trúc tường minh, ẩn symbol, ngữ nghĩa, OOD).</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-orange" data-node="intent" onclick="selectNode('intent')">
+          <div class="node-step"><span>06 · Planner</span><span>12 Intents</span></div>
+          <div class="node-title">QueryIntentClassifier</div>
+          <div class="node-sub">Trả <code>QueryPlan</code>: intent, <code>relation_types</code>, <code>directions</code> (in/out/both), <code>max_hops</code>, <code>target_symbol</code>.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-blue" data-node="seed_embed" onclick="selectNode('seed_embed')">
+          <div class="node-step"><span>07 · Shared</span><span>1024-dim</span></div>
+          <div class="node-title">Query Embed + Shared Seeds</div>
+          <div class="node-sub">Chèn tiền tố <code>Instruct: ... Query: ...</code>, lấy Top-k <code>vector_seed</code> chung cho B1/B2/P1 rồi unload VRAM.</div>
+        </div>
+      </div>
+
+      <div class="strategies-grid">
+        <div class="strat-card" data-node="b0" onclick="selectNode('b0')">
+          <span class="strat-badge" style="background:var(--surface);border:1px solid var(--border)">B0 · Direct Graph</span>
+          <div class="node-title">DirectGraphRetriever</div>
+          <div class="node-sub">Không dùng Vector DB. Khớp tên symbol → BFS. Chết (0 chunk) nếu không nêu đúng tên hàm.</div>
+        </div>
+        <div class="strat-card" data-node="b1" onclick="selectNode('b1')">
+          <span class="strat-badge" style="background:var(--accent-soft);color:var(--accent)">B1 · Vector RAG</span>
+          <div class="node-title">VectorRetriever</div>
+          <div class="node-sub">Chỉ dùng Cosine similarity từ ChromaDB. Mạnh câu ngữ nghĩa, mù quan hệ gọi hàm/import.</div>
+        </div>
+        <div class="strat-card" data-node="b2" onclick="selectNode('b2')">
+          <span class="strat-badge" style="background:var(--orange-soft);color:var(--orange)">B2 · Basic GraphRAG</span>
+          <div class="node-title">BasicGraphRetriever</div>
+          <div class="node-sub">Seed từ B1 + BFS <b>không lọc</b> mọi cạnh &amp; 2 chiều (max 30 nodes) → gây <i>over-expansion</i>.</div>
+        </div>
+        <div class="strat-card p1" data-node="p1" onclick="selectNode('p1')">
+          <span class="strat-badge" style="background:var(--green-soft);color:var(--green)">P1 · Proposed</span>
+          <div class="node-title">RelationAwareGraphRetriever</div>
+          <div class="node-sub"><b>Intent-conditioned BFS</b> (đúng cạnh + đúng chiều) + chấm điểm 4 tín hiệu + <b>Safe Fallback</b>.</div>
+        </div>
+      </div>
+
+      <!-- Stage C: Evidence Assembly, Grounding & Evaluation -->
+      <div class="pipeline-section-label" style="margin-top:18px">Phần C — Evidence Assembly, Grounded Generation, Citation &amp; Evaluation (Phase 5–6)</div>
+      <div class="flow-row">
+        <div class="node c-teal" data-node="budget" onclick="selectNode('budget')">
+          <div class="node-step"><span>08 · Contract</span><span>Fairness</span></div>
+          <div class="node-title">Evidence Assembly</div>
+          <div class="node-sub">Khử trùng lặp span/hash, giữ đồng nhất <code>context_token_budget = 6000</code> cho B0/B1/B2/P1.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-red" data-node="gate" onclick="selectNode('gate')">
+          <div class="node-step"><span>09 · Guard</span><span>4 States</span></div>
+          <div class="node-title">Abstention Gate</div>
+          <div class="node-sub">Chặn trước LLM nếu <code>OUT_OF_SCOPE</code>, <code>INSUFFICIENT_EVIDENCE</code>, hay <code>AMBIGUOUS</code>.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-purple" data-node="prompt_llm" onclick="selectNode('prompt_llm')">
+          <div class="node-step"><span>10 · Ollama</span><span>100% GPU</span></div>
+          <div class="node-title">Prompt + qwen2.5-coder:3b</div>
+          <div class="node-sub">Sắp Hop 0 trước Hop 1, chèn <code>Verified Static Graph Relations</code>, <code>temp=0.0, seed=42</code>.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-green" data-node="citation" onclick="selectNode('citation')">
+          <div class="node-step"><span>11 · Verify</span><span>100% Check</span></div>
+          <div class="node-title">CitationValidator</div>
+          <div class="node-sub">Kiểm tra file tồn tại, dòng hợp lệ, giao bằng chứng, đúng <code>#cellN</code>, lọc citation bịa.</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node c-blue" data-node="eval" onclick="selectNode('eval')">
+          <div class="node-step"><span>12 · Phase 6</span><span>Benchmark</span></div>
+          <div class="node-title">Evaluation &amp; Ablations</div>
+          <div class="node-sub">Đo Recall@5/10, Precision, MRR, nDCG@5, Edges, Citation%, Abstention F1 + Ablation.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: P1 SCORING FORMULA SIMULATOR -->
+    <section class="card">
+      <div class="card-title">
+        <h2><span>2. Mô Phỏng Công Thức Xếp Hạng 4 Tín Hiệu của P1</span> <span class="phase-tag">relation_aware.py</span></h2>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn" onclick="presetFormula(0,0,1,1)">Mẫu Hop 1 (adder.py)</button>
+          <button class="btn" onclick="presetFormula(0.714,0,0,0)">Mẫu Hop 0 Seed (Trainer.run)</button>
+          <button class="btn" onclick="presetFormula(0.714,1,0,0)">Mẫu Đích Danh (Trainer.run)</button>
+        </div>
+      </div>
+      <div class="formula-box">
+        <div class="formula-math" id="formulaReadout">
+          S(c, q) = 0.45 × 0.000 (VecSim) + 0.45 × 0.0 (SymMatch) + 0.50 × 1.0 (RelMatch) − 0.10 × 1 (Hop) = <strong>0.400</strong>
+        </div>
+        <div class="sliders-grid">
+          <div class="slider-row">
+            <label><span>VecSim (α = 0.45) — Độ tương đồng Cosine</span><span id="v_vec">0.000</span></label>
+            <input type="range" id="s_vec" min="0" max="1" step="0.01" value="0" oninput="updateFormula()">
+          </div>
+          <div class="slider-row">
+            <label><span>SymMatch (β = 0.45) — Khớp tên symbol</span><span id="v_sym">0</span></label>
+            <input type="range" id="s_sym" min="0" max="1" step="1" value="0" oninput="updateFormula()">
+          </div>
+          <div class="slider-row">
+            <label><span>RelMatch (γ = 0.50) — Đi đúng cạnh &amp; chiều</span><span id="v_rel">1</span></label>
+            <input type="range" id="s_rel" min="0" max="1" step="1" value="1" oninput="updateFormula()">
+          </div>
+          <div class="slider-row">
+            <label><span>HopPenalty (δ = 0.10) — Khoảng cách BFS</span><span id="v_hop">1</span></label>
+            <input type="range" id="s_hop" min="0" max="3" step="1" value="1" oninput="updateFormula()">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: INTERACTIVE CASE STUDIES -->
+    <section class="card">
+      <div class="card-title">
+        <h2><span>3. Đối Chiếu Thực Nghiệm Trực Tiếp Trên minGPT</span> <span class="phase-tag">Observed Runs</span></h2>
+      </div>
+      <div class="tabs">
+        <button class="btn active" id="tab_c1" onclick="showCase('c1')">Case 1: Cấu trúc ẩn ("Where is the training loop called?")</button>
+        <button class="btn" id="tab_c2" onclick="showCase('c2')">Case 2: Ngữ nghĩa ("How does attention work?")</button>
+        <button class="btn" id="tab_c3" onclick="showCase('c3')">Case 3: Ngoài phạm vi ("What is the weather in Hanoi?")</button>
+      </div>
+      <div id="caseContainer"></div>
+    </section>
+
+    <!-- SECTION 4: MINGPT BENCHMARK + ABLATION & REPOS -->
+    <section class="card">
+      <div class="card-title">
+        <h2><span>4. Kết Quả Benchmark &amp; Ablation Study Trên minGPT (30 Câu Hỏi)</span> <span class="phase-tag">experiments/results/mingpt_benchmark_all.json</span></h2>
+      </div>
+      <table class="bench-table">
+        <thead>
+          <tr>
+            <th>Chiến lược</th>
+            <th>Recall@5</th>
+            <th>Prec@5</th>
+            <th>F1@5</th>
+            <th>MRR</th>
+            <th>nDCG@5</th>
+            <th>Nodes</th>
+            <th>Edges</th>
+            <th>Tokens</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="background:var(--green-soft);font-weight:700">
+            <td>P1 (Relation-Aware — Proposed)</td>
+            <td>0.923 <div class="bar-track"><div class="bar-fill p1" style="width:92.3%"></div></div></td>
+            <td>0.590</td>
+            <td>0.710 <div class="bar-track"><div class="bar-fill p1" style="width:71.0%"></div></div></td>
+            <td>0.673</td>
+            <td>0.725</td>
+            <td>9.1</td>
+            <td>6.0</td>
+            <td>2,590</td>
+          </tr>
+          <tr>
+            <td>P1_no_relation <i>(tắt lọc loại cạnh)</i></td>
+            <td>0.904 <div class="bar-track"><div class="bar-fill" style="width:90.4%"></div></div></td>
+            <td>0.562</td>
+            <td>0.682 <div class="bar-track"><div class="bar-fill" style="width:68.2%"></div></div></td>
+            <td>0.631</td>
+            <td>0.673</td>
+            <td>9.6</td>
+            <td>8.2</td>
+            <td>2,811</td>
+          </tr>
+          <tr>
+            <td>P1_no_direction <i>(tắt lọc chiều duyệt)</i></td>
+            <td>0.872 <div class="bar-track"><div class="bar-fill" style="width:87.2%"></div></div></td>
+            <td>0.508</td>
+            <td>0.629 <div class="bar-track"><div class="bar-fill" style="width:62.9%"></div></div></td>
+            <td>0.596</td>
+            <td>0.652</td>
+            <td>12.1</td>
+            <td>12.0</td>
+            <td>2,722</td>
+          </tr>
+          <tr>
+            <td>B0 (Direct Graph Lookup)</td>
+            <td>0.808 <div class="bar-track"><div class="bar-fill" style="width:80.8%"></div></div></td>
+            <td>0.621</td>
+            <td>0.694 <div class="bar-track"><div class="bar-fill" style="width:69.4%"></div></div></td>
+            <td>0.558</td>
+            <td>0.609</td>
+            <td>3.9</td>
+            <td>3.5</td>
+            <td>1,259</td>
+          </tr>
+          <tr>
+            <td>B2 (Basic GraphRAG — Unfiltered BFS)</td>
+            <td>0.805 <div class="bar-track"><div class="bar-fill" style="width:80.5%;background:var(--orange)"></div></div></td>
+            <td>0.400</td>
+            <td>0.514 <div class="bar-track"><div class="bar-fill" style="width:51.4%;background:var(--orange)"></div></div></td>
+            <td>0.569</td>
+            <td>0.602</td>
+            <td>30.0</td>
+            <td>88.0</td>
+            <td>3,687</td>
+          </tr>
+          <tr>
+            <td>B1 (Vector RAG thuần)</td>
+            <td>0.571 <div class="bar-track"><div class="bar-fill" style="width:57.1%;background:var(--muted)"></div></div></td>
+            <td>0.308</td>
+            <td>0.389 <div class="bar-track"><div class="bar-fill" style="width:38.9%;background:var(--muted)"></div></div></td>
+            <td>0.512</td>
+            <td>0.455</td>
+            <td>9.9</td>
+            <td>0.0</td>
+            <td>3,354</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="pipeline-section-label" style="margin-top:16px">Tập Corpus 4 Repositories Đã Lập Chỉ Mục (100% Synchronized)</div>
+      <div class="repo-grid">
+        <div class="repo-item">
+          <strong>minGPT</strong><br>
+          9 `.py` + 2 `.ipynb`<br>
+          Entities: <b>101</b> | Edges: <b>605</b><br>
+          Vectors: <b>96 / 96</b>
+        </div>
+        <div class="repo-item">
+          <strong>segment-anything</strong><br>
+          18 `.py` + 3 `.ipynb`<br>
+          Entities: <b>246</b> | Edges: <b>1,242</b><br>
+          Vectors: <b>229 / 230</b>
+        </div>
+        <div class="repo-item">
+          <strong>litgpt</strong><br>
+          137 `.py` | Giàu `INHERITS`<br>
+          Entities: <b>1,316</b> | Edges: <b>10,887</b><br>
+          Vectors: <b>1,245 / 1,247</b>
+        </div>
+        <div class="repo-item">
+          <strong>dinov2</strong><br>
+          157 `.py` + 4 `.ipynb`<br>
+          Entities: <b>1,331</b> | Edges: <b>7,169</b><br>
+          Vectors: <b>1,232 / 1,232</b>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- RIGHT STICKY INSPECTOR PANEL -->
+  <aside class="card inspector inspector-sticky">
+    <div id="inspectorContent"></div>
+  </aside>
+</div>
+
+<script>
+var NODE_DETAILS = {
+  input: {
+    title: "01 · Corpus Đầu Vào (.py & .ipynb)",
+    sub: "Thư mục repos/<repo_name> | Tách biệt hoàn toàn khỏi data/",
+    file: "configs/baseline_experiment.yaml, src/pygraph/graph/builder.py",
+    desc: "Khám phá toàn bộ mã nguồn Python và Jupyter Notebook của 4 dự án AI/ML chuẩn hóa theo commit cố định.",
+    bullets: [
+      "Hỗ trợ .py và .ipynb, bỏ qua __pycache__, .git, .venv.",
+      "Đường dẫn được chuẩn hóa repo-relative với dấu '/' để ID ổn định trên Windows & Linux.",
+      "4 repo chuẩn: minGPT (37baab7), segment-anything (dca509f), litgpt (5341568), dinov2 (7764ea0)."
+    ],
+    io: "Input: Thư mục repo gốc → Output: Danh sách file .py và .ipynb kèm rel_path"
+  },
+  parser: {
+    title: "02 · AST & Notebook Parsers",
+    sub: "PythonParser & NotebookParser | Trích xuất cấu trúc tĩnh",
+    file: "src/pygraph/parsers/python_parser.py, src/pygraph/parsers/notebook_parser.py",
+    desc: "Phân tích cú pháp Python bằng module chuẩn ast và đọc notebook qua nbformat mà không thực thi mã.",
+    bullets: [
+      "ID ổn định dạng <repo>::<rel_path>::<QualifiedSymbol> và <repo>::<nb>::cell::<idx>.",
+      "_iter_direct_scope_nodes() lọc bỏ lệnh gọi nằm trong hàm lồng nhau/lambda để không gán nhầm cạnh cho hàm cha.",
+      "_add_module_exec_chunk() trích khối top-level như if __name__ == '__main__': thành chunk có thể truy xuất.",
+      "_sanitize_ipython_cell() giữ nguyên số dòng khi gặp lệnh magic %, !, ? trong notebook.",
+      "Chunk vượt 200 dòng được cắt có gối đầu 20 dòng nhưng vẫn giữ chung entity_ids."
+    ],
+    io: "Input: Source .py/.ipynb → Output: Entities, Unresolved Relations, CodeChunks + content_hash"
+  },
+  resolver: {
+    title: "03 · Two-Pass Symbol & Import Resolver",
+    sub: "GraphBuilder.build() | Phân giải không đoán bừa theo tên ngắn",
+    file: "src/pygraph/graph/builder.py",
+    desc: "Chuyển các tham chiếu thô thành cạnh có trạng thái rõ ràng: RESOLVED, UNRESOLVED hoặc AMBIGUOUS.",
+    bullets: [
+      "Pass 1 (IMPORTS): ánh xạ import tuyệt đối & tương đối (level=1,2...) tới module/symbol nội bộ.",
+      "Pass 2 (INHERITS): phân giải class cha trong cùng file hoặc qua bảng import.",
+      "Pass 3 (CALLS): phân giải theo phạm vi cục bộ, bảng import, kế thừa MRO (self.method()), type annotations và Constructor Binding (trainer = Trainer() → trainer.run()).",
+      "Nếu không chắc chắn tuyệt đối (built-in, PyTorch ngoài repo, nhiều nhánh định nghĩa), giữ nguyên UNRESOLVED / AMBIGUOUS thay vì nối cạnh giả."
+    ],
+    io: "Command: uv run python scripts/step1_parse.py repos/<repo> → data/cache/graph_<repo>.pkl"
+  },
+  pipeline: {
+    title: "04 · Incremental IndexingPipeline",
+    sub: "Step 2 | Đồng bộ thông minh SQLite + ChromaDB",
+    file: "src/pygraph/indexing/pipeline.py, src/pygraph/indexing/embedder.py",
+    desc: "Tạo vector 1024 chiều qua Ollama (qwen3-embedding:0.6b, batch_size=8) và cập nhật tăng dần.",
+    bullets: [
+      "Gắn header '# File: <path> | Symbol: <qualified_name> (<type>)' trước nội dung chunk khi embed.",
+      "So sánh cả content_hash trong SQLite lẫn get_existing_ids() trong ChromaDB để phát hiện lệch đồng bộ.",
+      "Tự xóa chunk/vector cũ (stale) khi file sửa hoặc bị xóa; không ghi file_hashes nếu bước embed/upsert lỗi.",
+      "VectorStore.delete_collection() dọn cả thư mục HNSW mồ côi trên Windows."
+    ],
+    io: "Command: uv run python scripts/step2_index.py <repo> [--reset]"
+  },
+  graph_store: {
+    title: "Store 1 · KnowledgeGraph (nx.MultiDiGraph)",
+    sub: "Đồ thị đa cạnh có hướng | Duyệt BFS có điều kiện",
+    file: "src/pygraph/graph/schema.py",
+    desc: "Lưu nhiều loại cạnh giữa cùng 1 cặp node mà không ghi đè nhau (ví dụ vừa CONTAINS vừa CALLS).",
+    bullets: [
+      "4 loại cạnh: CONTAINS, IMPORTS, INHERITS, CALLS.",
+      "Hàm bfs_traverse() hỗ trợ lọc relation_types, direction ('in'|'out'|'both'), step_plan đa chặng, resolved_only, max_nodes.",
+      "Trả về khoảng cách hop BFS thực sự (hop_distances) và dấu vết traversed_edges."
+    ],
+    io: "File cache: data/cache/graph_<repo>.pkl"
+  },
+  vector_store: {
+    title: "Store 2 · VectorStore (ChromaDB Cosine)",
+    sub: "HNSW Index | 1024 dimensions",
+    file: "src/pygraph/indexing/vector_store.py",
+    desc: "Lưu mỗi repository vào một collection tách biệt (<repo>_chunks) nên không ghi đè giữa 4 repo.",
+    bullets: [
+      "Metric hnsw:space = cosine.",
+      "Tổng 2,802 vectors đã index: minGPT (96), segment-anything (229), litgpt (1,245), dinov2 (1,232).",
+      "Tránh crash khi collection rỗng (total == 0)."
+    ],
+    io: "Storage: ./data/chroma/"
+  },
+  meta_store: {
+    title: "Store 3 · MetadataStore (SQLite)",
+    sub: "Lưu chunk, entities, provenance & content_hash",
+    file: "src/pygraph/indexing/metadata_store.py",
+    desc: "Kho tra cứu nhanh theo entity_id, file_path và repo_name phục vụ cả B0, B1, B2 và P1.",
+    bullets: [
+      "Lưu trọn provenance: file_path, line_start, line_end, cell_index, qualified_name, content_hash.",
+      "Hỗ trợ get_chunks_by_entity_ids() trong thời gian <1ms cho bước mở rộng đồ thị."
+    ],
+    io: "Storage: ./data/metadata.db"
+  },
+  query: {
+    title: "05 · Natural-Language Query",
+    sub: "Đầu vào câu hỏi người dùng (Step 3 / Evaluation)",
+    file: "scripts/step3_search.py, evaluation/datasets/mingpt_benchmark.json",
+    desc: "Nhận câu hỏi bằng tiếng Anh hoặc tiếng Việt về cấu trúc gọi hàm, import, kế thừa, ngữ nghĩa hoặc câu ngoài phạm vi.",
+    bullets: [
+      "Cấu trúc tường minh: 'Where is Trainer.run called?'",
+      "Cấu trúc ẩn tên hàm: 'Where is the training loop called?'",
+      "Ngữ nghĩa: 'How does attention work?'",
+      "Ngoài phạm vi: 'What is the weather in Hanoi tomorrow?'"
+    ],
+    io: "CLI: uv run python scripts/step3_search.py minGPT -q \"...\" [--answer]"
+  },
+  intent: {
+    title: "06 · QueryIntentClassifier → QueryPlan",
+    sub: "Phân loại 12 ý định song ngữ Anh/Việt | Tách symbol thông minh",
+    file: "src/pygraph/retrieval/query_intent.py",
+    desc: "Dịch câu hỏi tự nhiên thành kế hoạch duyệt đồ thị có cấu trúc mà không tốn thêm 1 lượt gọi LLM.",
+    bullets: [
+      "12 QueryIntent: CALLS_OUT, CALLED_BY, IMPORTS_OUT, IMPORTED_BY, INHERITS_FROM, SUBCLASSES, CONTAINS, CONTAINER_OF, MULTI_HOP, GLOBAL, SEMANTIC, UNKNOWN.",
+      "Chỉ định rõ relation_types, directions (in/out/both), max_hops và target_symbol.",
+      "Các từ viết tắt CamelCase như BPETokenizer được nhận diện chuẩn xác."
+    ],
+    io: "Input: Question string → Output: QueryPlan(intent, relation_types, directions, max_hops, target_symbol)"
+  },
+  seed_embed: {
+    title: "07 · Shared Vector Seeds & VRAM Control",
+    sub: "Công bằng tuyệt đối giữa B1, B2 và P1",
+    file: "src/pygraph/retrieval/vector_rag.py, src/pygraph/indexing/embedder.py",
+    desc: "Chèn tiền tố chuẩn của Qwen3-Embedding ('Instruct: ... Query: ...') và dùng chung đúng 1 tập seeds cho B1, B2, P1.",
+    bullets: [
+      "Đảm bảo mọi chênh lệch giữa B1, B2 và P1 chỉ đến từ thuật toán đồ thị, không phải do kết quả tìm kiếm ngẫu nhiên khác nhau.",
+      "Khi chạy kèm --answer hoặc benchmark LLM, tự gọi embedder.unload() (keep_alive=0) giải phóng 1.2 GB VRAM trước khi nạp qwen2.5-coder:3b."
+    ],
+    io: "Output: Top-k EvidenceChunk (hop=0, vector_score)"
+  },
+  b0: {
+    title: "B0 · Direct Graph Lookup Baseline",
+    sub: "Không dùng Vector DB | Chỉ khớp symbol tường minh",
+    file: "src/pygraph/retrieval/direct_graph.py",
+    desc: "Dùng extract_symbol_mentions() tìm entity trùng tên trong câu hỏi rồi duyệt đồ thị.",
+    bullets: [
+      "Đã sửa lỗi tổng quát: không khớp nhầm từ tiếng Anh thường chữ thường (như 'setup', 'trainer') với tên file MODULE.",
+      "Rất nhanh (<0.5ms) và chính xác khi câu hỏi nêu đúng tên symbol.",
+      "Điểm yếu: Trả về 0 chunks (Recall=0.00) khi câu hỏi không nêu đích danh tên hàm (ví dụ 'training loop')."
+    ],
+    io: "Retrieval Latency: ~0.3ms | Không cần ChromaDB/Ollama"
+  },
+  b1: {
+    title: "B1 · Vector RAG Baseline",
+    sub: "Pure Cosine Similarity | Không dùng Knowledge Graph",
+    file: "src/pygraph/retrieval/vector_rag.py",
+    desc: "Nhúng câu hỏi và lấy thẳng Top-k chunks gần nhất từ ChromaDB + MetadataStore.",
+    bullets: [
+      "Mạnh vượt trội ở câu hỏi khái niệm/ngữ nghĩa (minGPT SEMANTIC: Recall@5 = 1.00).",
+      "Điểm yếu: Bị loãng vector khi truy vết callers/importers xuyên nhiều file (minGPT IMPORTS Recall@5 = 0.21, CALLED_BY = 0.47)."
+    ],
+    io: "minGPT Benchmark: Recall@5 = 0.571, F1@5 = 0.389, Edges = 0.0"
+  },
+  b2: {
+    title: "B2 · Basic GraphRAG Baseline",
+    sub: "Unfiltered BFS | Bung mọi loại cạnh & cả 2 chiều",
+    file: "src/pygraph/retrieval/basic_graphrag.py",
+    desc: "Lấy seeds từ B1 rồi duyệt BFS 1-hop không phân biệt CALLS/CONTAINS/IMPORTS/INHERITS, cả chiều in lẫn out (max_graph_nodes=30).",
+    bullets: [
+      "Minh họa trực diện hiện tượng Over-Expansion: duyệt trung bình 88.0 cạnh/câu (nhiều gấp 14.7x P1).",
+      "Kéo hàng chục cạnh UNRESOLVED và cạnh ngược chiều chen lên Top-5, khiến LLM mất trích dẫn hoặc bịa sai.",
+      "Thời gian sinh câu trả lời chậm gấp 3.3x P1 (16.5s vs 5.0s trên minGPT test)."
+    ],
+    io: "minGPT Benchmark: Recall@5 = 0.805, F1@5 = 0.514, Edges = 88.0"
+  },
+  p1: {
+    title: "P1 · Relation-Aware GraphRAG (Đề xuất)",
+    sub: "Query-Conditioned BFS + 4-Signal Ranking + Safe Fallback",
+    file: "src/pygraph/retrieval/relation_aware.py",
+    desc: "Kết hợp Semantic-to-Graph Bridge (lấy seed ngữ nghĩa hoặc khóa vào symbol đích danh) với BFS lọc đúng loại cạnh và đúng chiều theo QueryPlan.",
+    bullets: [
+      "Safe Semantic Fallback: Khi intent là SEMANTIC, GLOBAL hoặc UNKNOWN → không ép duyệt đồ thị (0 edges), giữ nguyên độ chính xác của B1.",
+      "Khi intent là quan hệ → duyệt BFS lọc theo plan.relation_types và plan.directions.",
+      "Chấm điểm 4 tín hiệu: 0.45*VecSim + 0.45*SymMatch + 0.50*RelMatch - 0.10*HopPenalty.",
+      "Đạt Recall@5 = 0.923, F1@5 = 0.710, MRR = 0.673, nDCG@5 = 0.725 chỉ với 6.0 edges/câu."
+    ],
+    io: "minGPT Benchmark: Cao nhất Recall@5, F1@5, MRR, nDCG@5; giảm 14.7x cạnh so với B2"
+  },
+  budget: {
+    title: "08 · Evidence Assembly & Shared Token Budget",
+    sub: "Đảm bảo công bằng thực nghiệm tuyệt đối",
+    file: "src/pygraph/retrieval/base.py",
+    desc: "Hàm assemble_evidence() dùng chung cho cả B0, B1, B2 và P1.",
+    bullets: [
+      "Khử trùng lặp theo chunk_id, (file_path, cell_index, start_line, end_line) và content_hash.",
+      "Sắp xếp tất định theo (-round(score, 8), hop_distance, chunk_id).",
+      "Giới hạn context_token_budget = 6000 tokens (ước lượng 4 ký tự/token) để P1 không thắng nhờ nhồi nhiều context hơn."
+    ],
+    io: "Output: Danh sách EvidenceChunk cuối cùng + total_tokens"
+  },
+  gate: {
+    title: "09 · Abstention Gate (Cổng Từ Chối Trả Lời)",
+    sub: "4 trạng thái phản hồi chuẩn SKILL.md §10.2",
+    file: "src/pygraph/generation/answerer.py",
+    desc: "Chặn các câu hỏi ngoài phạm vi hoặc thiếu bằng chứng trước khi gọi LLM để tránh bịa đặt (hallucination).",
+    bullets: [
+      "ANSWERED: đủ bằng chứng vượt ngưỡng tin cậy (min_vector_similarity = 0.35).",
+      "OUT_OF_SCOPE: câu hỏi ngoài miền repo (thời tiết, bóng đá, nấu ăn, SQL/Rust/K8s...) → chặn 0ms.",
+      "INSUFFICIENT_EVIDENCE: symbol không có trong repo hoặc vector similarity thấp.",
+      "AMBIGUOUS: bare symbol trùng nhiều định nghĩa (vd >6 class trong B0) cần làm rõ."
+    ],
+    io: "Ngưỡng tập trung trong AbstentionConfig để calibrate trên tập dev"
+  },
+  prompt_llm: {
+    title: "10 · Standardized Prompt + qwen2.5-coder:3b",
+    sub: "Evidence-only Prompt + Verified Static Graph Relations",
+    file: "src/pygraph/generation/prompt.py, src/pygraph/generation/llm_client.py",
+    desc: "Dùng chung 1 bộ prompt duy nhất cho B0/B1/B2/P1 nhằm giữ biến kiểm soát công bằng.",
+    bullets: [
+      "Sắp Hop 0 (định nghĩa hàm/class) lên trước Hop 1 (callers/importers) để model 3B hiểu định nghĩa trước khi đọc nơi gọi.",
+      "Chèn mục 'Verified Static Graph Relations' (các cạnh RESOLVED chạm vào evidence) và 'Static Analysis Caveats' (UNRESOLVED/AMBIGUOUS).",
+      "Chạy qwen2.5-coder:3b 100% trên GPU RTX 3050 Ti với temperature=0.0, seed=42, num_ctx=4096 cho kết quả tất định ~2.5–4.5s."
+    ],
+    io: "Input: RetrievalResult → Output: Answer text kèm thẻ [file:Lstart-Lend]"
+  },
+  citation: {
+    title: "11 · CitationValidator (Kiểm Chứng Trích Dẫn)",
+    sub: "Chống trích dẫn ảo trước khi trả người dùng",
+    file: "src/pygraph/generation/answerer.py",
+    desc: "Trích xuất mọi thẻ [path/file.py:Lstart-Lend] và [nb.ipynb#cellN:Lstart-Lend] trong câu trả lời và đối chiếu.",
+    bullets: [
+      "Kiểm tra 4 điều kiện: file tồn tại trong repo snapshot, line range hợp lệ, có overlap với EvidenceChunk đã truy xuất, khớp cell_index nếu là .ipynb.",
+      "Loại bỏ các citation bịa đặt (sanitize_invalid_citations) và tính citation_validity_rate.",
+      "Kết quả trên minGPT test: P1 đạt 100.0% Cite Valid (so với B1 chỉ đạt 89.2%)."
+    ],
+    io: "Output: AnswerResult(category, answer, citations, citation_report)"
+  },
+  eval: {
+    title: "12 · Evaluation Harness & Ablations (Phase 6)",
+    sub: "Đo tách biệt Retrieval, Efficiency, Grounding & Ablations",
+    file: "evaluation/metrics.py, evaluation/run_experiment.py, evaluation/datasets/mingpt_benchmark.json",
+    desc: "Chạy tự động trên bộ benchmark có nhãn kiểm chứng thủ công (chia cố định 60% dev / 40% test).",
+    bullets: [
+      "Retrieval metrics: Recall@5, Recall@10, Precision@5, F1@5, MRR, nDCG@5 (không cộng trùng subchunks).",
+      "Efficiency metrics: Nodes visited, Edges traversed, Context tokens, Retrieval & E2E latency.",
+      "Grounding metrics: Citation Validity%, Citation Coverage%, Abstention Precision/Recall/F1.",
+      "Ablations: P1_no_relation (bỏ lọc loại cạnh) và P1_no_direction (bỏ lọc chiều duyệt)."
+    ],
+    io: "Output: experiments/results/<dataset>_<split>.json + docs/MINGPT_BENCHMARK_REPORT.md"
+  }
+};
+
+var CASES = {
+  c1: {
+    question: "Where is the training loop called?",
+    intent: "CALLED_BY (calls:in, target=None) — Semantic-to-Graph Bridge",
+    items: [
+      {
+        name: "B0 · Direct Graph",
+        cls: "fail",
+        badge: "0 chunks | 0ms (Abstained)",
+        body: "Thất bại hoàn toàn vì câu hỏi dùng cụm từ 'training loop' thay vì tên hàm <code>Trainer.run</code>."
+      },
+      {
+        name: "B1 · Vector RAG",
+        cls: "warn",
+        badge: "5 nodes | 0 edges | 6.0s | 3/3 cites",
+        body: "Tìm ra <code>Trainer.run</code> nhưng <b>hiểu nhầm</b> callback <code>on_batch_end</code> là nơi gọi và <b>bỏ sót</b> <code>projects/adder/adder.py</code>."
+      },
+      {
+        name: "B2 · Basic GraphRAG",
+        cls: "warn",
+        badge: "30 nodes | 50 edges | 8.2s | 2/2 cites",
+        body: "Bung 50 cạnh <code>unresolved</code> (<code>int</code>, <code>iter</code>, <code>next</code>, <code>backward</code>...) làm LLM rối và <b>bỏ sót 2/3 nơi gọi</b> (chỉ nêu <code>demo.ipynb#cell6</code>)."
+      },
+      {
+        name: "P1 · Relation-Aware",
+        cls: "win",
+        badge: "8 nodes | 6 edges | 3.8s | 6/6 cites (100%)",
+        body: "Nhận diện <code>Trainer.run</code> qua seed rồi đi ngược <code>CALLS:in</code> → <b>trúng đủ 3/3 nơi gọi</b>: <code>demo.ipynb#cell6</code>, <code>adder.py</code>, <code>chargpt.py</code>."
+      }
+    ]
+  },
+  c2: {
+    question: "How does attention work?",
+    intent: "SEMANTIC — Safe Fallback (không ép duyệt đồ thị)",
+    items: [
+      {
+        name: "B0 · Direct Graph",
+        cls: "fail",
+        badge: "0 chunks | INSUFFICIENT_EVIDENCE",
+        body: "Không trích được symbol cụ thể nên không tìm thấy bằng chứng trong đồ thị."
+      },
+      {
+        name: "B1 · Vector RAG",
+        cls: "win",
+        badge: "5 nodes | 0 edges | 3.8s | 2/2 cites (100%)",
+        body: "Truy xuất chuẩn xác <code>CausalSelfAttention.forward</code>, <code>CausalSelfAttention</code>, <code>Block.forward</code> và giải thích đúng."
+      },
+      {
+        name: "B2 · Basic GraphRAG",
+        cls: "fail",
+        badge: "30 nodes | 46 edges | 5.75s | 0 cites!",
+        body: "Bung đồ thị không cần thiết → mất sạch citation (0/0) và <b>BỊA SAI</b>: <i>\"Block contains two CausalSelfAttention layers\"</i> (thực tế chỉ có 1)."
+      },
+      {
+        name: "P1 · Relation-Aware",
+        cls: "win",
+        badge: "5 nodes | 0 edges | 3.98s | 2/2 cites (100%)",
+        body: "Kích hoạt <code>semantic_fallback</code> (0 edges nhiễu) → giữ nguyên Top-5 sạch của B1, giải thích chính xác và đạt <b>100% trích dẫn hợp lệ</b>."
+      }
+    ]
+  },
+  c3: {
+    question: "What is the weather in Hanoi tomorrow?",
+    intent: "UNKNOWN / OUT_OF_SCOPE — Kiểm chứng Abstention Gate",
+    items: [
+      {
+        name: "Tầng 1 · Retrieval",
+        cls: "case-box",
+        badge: "5 chunks rác (VecSim 0.33–0.39)",
+        body: "Vector DB luôn trả 5 vector gần nhất về mặt toán học dù câu hỏi không liên quan đến repo Python."
+      },
+      {
+        name: "Tầng 2 · Abstention Gate",
+        cls: "win",
+        badge: "0ms LLM | Category: OUT_OF_SCOPE",
+        body: "<code>evaluate_abstention_gate()</code> phát hiện domain ngoài repo &amp; không khớp symbol → <b>chặn trước khi gọi LLM</b>."
+      },
+      {
+        name: "Kết quả trả ra",
+        cls: "win",
+        badge: "0 Hallucinations | 0 Citations",
+        body: "<code>[Out of scope] The question appears unrelated to the indexed Python/notebook repository.</code>"
+      },
+      {
+        name: "Ý nghĩa nghiên cứu",
+        cls: "case-box",
+        badge: "SKILL.md §10.2",
+        body: "Đảm bảo hệ thống không bao giờ cố trả lời câu hỏi ngoài phạm vi như thể nó nằm trong mã nguồn."
+      }
+    ]
+  }
+};
+
+function selectNode(key) {
+  var d = NODE_DETAILS[key];
+  if (!d) return;
+  document.querySelectorAll("[data-node]").forEach(function (el) {
+    el.classList.toggle("selected", el.getAttribute("data-node") === key);
+  });
+  var html =
+    '<h3>' + d.title + '</h3>' +
+    '<div class="insp-sub">' + d.sub + '</div>' +
+    '<div class="insp-section"><h4>File &amp; Module Liên Quan</h4><code>' + d.file + '</code></div>' +
+    '<div class="insp-section"><h4>Vai Trò Trong Pipeline</h4><div>' + d.desc + '</div></div>' +
+    '<div class="insp-section"><h4>Chi Tiết Kỹ Thuật</h4><ul class="insp-list">' +
+      d.bullets.map(function (b) { return '<li>' + b + '</li>'; }).join('') +
+    '</ul></div>' +
+    '<div class="insp-section"><h4>Input / Output / Command</h4><div class="mini-code">' + d.io + '</div></div>';
+  document.getElementById("inspectorContent").innerHTML = html;
+}
+
+function showCase(cid) {
+  ["c1", "c2", "c3"].forEach(function (k) {
+    document.getElementById("tab_" + k).classList.toggle("active", k === cid);
+  });
+  var c = CASES[cid];
+  var html =
+    '<div style="margin-bottom:10px;font-size:12.5px"><b>Question:</b> <code>' + c.question + '</code> ' +
+    '<span style="color:var(--muted);margin-left:8px">| ' + c.intent + '</span></div>' +
+    '<div class="case-grid">' +
+    c.items.map(function (it) {
+      return (
+        '<div class="case-box ' + it.cls + '">' +
+        '<h4><span>' + it.name + '</span></h4>' +
+        '<div class="metric-mini"><b>' + it.badge + '</b></div>' +
+        '<div>' + it.body + '</div>' +
+        '</div>'
+      );
+    }).join("") +
+    '</div>';
+  document.getElementById("caseContainer").innerHTML = html;
+}
+
+function presetFormula(vec, sym, rel, hop) {
+  document.getElementById("s_vec").value = vec;
+  document.getElementById("s_sym").value = sym;
+  document.getElementById("s_rel").value = rel;
+  document.getElementById("s_hop").value = hop;
+  updateFormula();
+}
+
+function updateFormula() {
+  var vec = parseFloat(document.getElementById("s_vec").value);
+  var sym = parseFloat(document.getElementById("s_sym").value);
+  var rel = parseFloat(document.getElementById("s_rel").value);
+  var hop = parseFloat(document.getElementById("s_hop").value);
+  document.getElementById("v_vec").textContent = vec.toFixed(3);
+  document.getElementById("v_sym").textContent = sym.toFixed(0);
+  document.getElementById("v_rel").textContent = rel.toFixed(0);
+  document.getElementById("v_hop").textContent = hop.toFixed(0);
+  var score = 0.45 * vec + 0.45 * sym + 0.50 * rel - 0.10 * hop;
+  document.getElementById("formulaReadout").innerHTML =
+    "S(c, q) = 0.45 × " + vec.toFixed(3) + " (VecSim) + 0.45 × " + sym.toFixed(1) +
+    " (SymMatch) + 0.50 × " + rel.toFixed(1) + " (RelMatch) − 0.10 × " + hop.toFixed(0) +
+    " (Hop) = <strong style='color:var(--green);font-size:15px'>" + score.toFixed(3) + "</strong>";
+}
+
+function toggleTheme() {
+  var dark = document.body.classList.toggle("dark");
+  document.getElementById("themeBtn").textContent = dark ? "🌙 Dark" : "☀️ Light";
+}
+
+// Init
+selectNode("p1");
+showCase("c1");
+updateFormula();
+</script>
+</body>
+</html>
