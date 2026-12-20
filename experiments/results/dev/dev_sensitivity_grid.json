@@ -1,0 +1,341 @@
+{
+  "split": "dev",
+  "n_answerable": 68,
+  "weight_grid": [
+    0.5,
+    0.65,
+    0.8,
+    0.9
+  ],
+  "decay_grid": [
+    0.25,
+    0.45,
+    0.65,
+    0.85
+  ],
+  "best": {
+    "max_graph_weight": 0.9,
+    "hop_decay": 0.45,
+    "recall@5": 0.8498,
+    "recall@10": 0.8895,
+    "mrr": 0.844,
+    "ndcg@5": 0.8182,
+    "by_query_type_recall@5": {
+      "CALLED_BY": 0.875,
+      "CALLS_OUT": 0.7812,
+      "CONTAINS": 1.0,
+      "GLOBAL": 0.1667,
+      "IMPLICIT_STRUCTURAL": 1.0,
+      "IMPORTS": 0.875,
+      "INHERITS": 0.8583,
+      "MULTI_HOP": 0.75,
+      "SEMANTIC": 1.0
+    }
+  },
+  "grid": [
+    {
+      "max_graph_weight": 0.5,
+      "hop_decay": 0.25,
+      "recall@5": 0.6201,
+      "recall@10": 0.6733,
+      "mrr": 0.7248,
+      "ndcg@5": 0.6198,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.5625,
+        "CALLS_OUT": 0.2229,
+        "CONTAINS": 0.7312,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.275,
+        "MULTI_HOP": 0.5208,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.5,
+      "hop_decay": 0.45,
+      "recall@5": 0.6201,
+      "recall@10": 0.6684,
+      "mrr": 0.7248,
+      "ndcg@5": 0.6186,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.5625,
+        "CALLS_OUT": 0.2229,
+        "CONTAINS": 0.7312,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.275,
+        "MULTI_HOP": 0.5208,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.5,
+      "hop_decay": 0.65,
+      "recall@5": 0.6201,
+      "recall@10": 0.6684,
+      "mrr": 0.7248,
+      "ndcg@5": 0.6186,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.5625,
+        "CALLS_OUT": 0.2229,
+        "CONTAINS": 0.7312,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.275,
+        "MULTI_HOP": 0.5208,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.5,
+      "hop_decay": 0.85,
+      "recall@5": 0.6201,
+      "recall@10": 0.6684,
+      "mrr": 0.7248,
+      "ndcg@5": 0.6186,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.5625,
+        "CALLS_OUT": 0.2229,
+        "CONTAINS": 0.7312,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.275,
+        "MULTI_HOP": 0.5208,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.65,
+      "hop_decay": 0.25,
+      "recall@5": 0.8331,
+      "recall@10": 0.861,
+      "mrr": 0.8587,
+      "ndcg@5": 0.8099,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.875,
+        "CALLS_OUT": 0.7312,
+        "CONTAINS": 0.9125,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.8333,
+        "MULTI_HOP": 0.7708,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.65,
+      "hop_decay": 0.45,
+      "recall@5": 0.7865,
+      "recall@10": 0.8181,
+      "mrr": 0.7775,
+      "ndcg@5": 0.7352,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.7708,
+        "CALLS_OUT": 0.6687,
+        "CONTAINS": 0.9125,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.6042,
+        "MULTI_HOP": 0.7708,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.65,
+      "hop_decay": 0.65,
+      "recall@5": 0.7828,
+      "recall@10": 0.8181,
+      "mrr": 0.7755,
+      "ndcg@5": 0.7313,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.7708,
+        "CALLS_OUT": 0.6687,
+        "CONTAINS": 0.9125,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.6042,
+        "MULTI_HOP": 0.7396,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.65,
+      "hop_decay": 0.85,
+      "recall@5": 0.7828,
+      "recall@10": 0.8377,
+      "mrr": 0.7755,
+      "ndcg@5": 0.7313,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.7708,
+        "CALLS_OUT": 0.6687,
+        "CONTAINS": 0.9125,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.6042,
+        "MULTI_HOP": 0.7396,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.8,
+      "hop_decay": 0.25,
+      "recall@5": 0.8449,
+      "recall@10": 0.8699,
+      "mrr": 0.844,
+      "ndcg@5": 0.8155,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.875,
+        "CALLS_OUT": 0.7812,
+        "CONTAINS": 1.0,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.8583,
+        "MULTI_HOP": 0.7083,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.8,
+      "hop_decay": 0.45,
+      "recall@5": 0.8449,
+      "recall@10": 0.8748,
+      "mrr": 0.844,
+      "ndcg@5": 0.8155,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.875,
+        "CALLS_OUT": 0.7812,
+        "CONTAINS": 1.0,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.8583,
+        "MULTI_HOP": 0.7083,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.8,
+      "hop_decay": 0.65,
+      "recall@5": 0.8257,
+      "recall@10": 0.8684,
+      "mrr": 0.8477,
+      "ndcg@5": 0.7907,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.7708,
+        "CALLS_OUT": 0.7312,
+        "CONTAINS": 0.9125,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.8333,
+        "MULTI_HOP": 0.8125,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.8,
+      "hop_decay": 0.85,
+      "recall@5": 0.7877,
+      "recall@10": 0.8377,
+      "mrr": 0.7755,
+      "ndcg@5": 0.7339,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.7708,
+        "CALLS_OUT": 0.6687,
+        "CONTAINS": 0.9125,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.6042,
+        "MULTI_HOP": 0.7812,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.9,
+      "hop_decay": 0.25,
+      "recall@5": 0.8449,
+      "recall@10": 0.8699,
+      "mrr": 0.844,
+      "ndcg@5": 0.8155,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.875,
+        "CALLS_OUT": 0.7812,
+        "CONTAINS": 1.0,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.8583,
+        "MULTI_HOP": 0.7083,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.9,
+      "hop_decay": 0.45,
+      "recall@5": 0.8498,
+      "recall@10": 0.8895,
+      "mrr": 0.844,
+      "ndcg@5": 0.8182,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.875,
+        "CALLS_OUT": 0.7812,
+        "CONTAINS": 1.0,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.8583,
+        "MULTI_HOP": 0.75,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.9,
+      "hop_decay": 0.65,
+      "recall@5": 0.8498,
+      "recall@10": 0.8895,
+      "mrr": 0.844,
+      "ndcg@5": 0.8182,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.875,
+        "CALLS_OUT": 0.7812,
+        "CONTAINS": 1.0,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.8583,
+        "MULTI_HOP": 0.75,
+        "SEMANTIC": 1.0
+      }
+    },
+    {
+      "max_graph_weight": 0.9,
+      "hop_decay": 0.85,
+      "recall@5": 0.7951,
+      "recall@10": 0.8451,
+      "mrr": 0.8097,
+      "ndcg@5": 0.7543,
+      "by_query_type_recall@5": {
+        "CALLED_BY": 0.7708,
+        "CALLS_OUT": 0.7,
+        "CONTAINS": 0.9125,
+        "GLOBAL": 0.1667,
+        "IMPLICIT_STRUCTURAL": 1.0,
+        "IMPORTS": 0.875,
+        "INHERITS": 0.6667,
+        "MULTI_HOP": 0.75,
+        "SEMANTIC": 1.0
+      }
+    }
+  ]
+}

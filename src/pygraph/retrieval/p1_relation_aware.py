@@ -62,7 +62,7 @@ class RelationAwareGraphRetriever:
         classifier: QueryIntentClassifier | None = None,
         *,
         rrf_k: int = 60,
-        max_graph_weight: float = 0.80,
+        max_graph_weight: float = 0.90,
         hop_decay: float = 0.45,
         use_vector_seed: bool = True,
         use_symbol_seed: bool = True,
@@ -395,7 +395,9 @@ class RelationAwareGraphRetriever:
 
         # Target-Hop Affinity + Intent-Confidence-Modulated RRF
         # (falls back to unweighted 0.5/0.5 RRF when no relation neighbors were reached)
-        k_star = plan.max_hops
+        # For outgoing IMPORTS_OUT ("What does module M import?"), the literal import
+        # statements reside in M's module header (hop = 0), with imported targets at hop = 1.
+        k_star = 0 if plan.intent == QueryIntent.IMPORTS_OUT else plan.max_hops
         conf = max(0.1, min(1.0, plan.confidence))
         w_g = (self.max_graph_weight * conf) if relation_reached_ids else 0.5
         w_v = 1.0 - w_g

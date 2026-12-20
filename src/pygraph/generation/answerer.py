@@ -38,8 +38,8 @@ class AbstentionConfig:
     """
 
     min_evidence_chunks: int = 1
-    min_vector_similarity: float = 0.35
-    out_of_scope_vector_threshold: float = 0.28
+    min_vector_similarity: float = 0.65
+    out_of_scope_vector_threshold: float = 0.58
     max_ambiguous_symbol_matches: int = 6
     enable_llm_refusal_detection: bool = True
 

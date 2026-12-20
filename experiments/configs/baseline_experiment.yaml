@@ -44,6 +44,14 @@ retrieval:
   graph_max_hops: 1
   max_graph_nodes: 30
   context_token_budget: 4500
+  # Dev-split calibrated P1 hyperparameters (experiments/results/dev/dev_sensitivity_grid.json)
+  p1_max_graph_weight: 0.90
+  p1_hop_decay: 0.45
+
+abstention:
+  # Dev-split calibrated thresholds (experiments/results/dev/dev_abstention_calibration.json)
+  min_vector_similarity: 0.65
+  out_of_scope_vector_threshold: 0.58
 
 generation:
   model: "qwen2.5-coder:3b"

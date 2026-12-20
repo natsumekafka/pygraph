@@ -308,33 +308,62 @@ def extract_symbol_mentions(
     for sym in explicit_targets:
         _add_entities(_lookup_token(sym))
     if matched:
-        return matched
+        return _disambiguate_with_file_scope(matched)
 
     # 2. Backticked identifiers
-    for m in _BACKTICK_RE.finditer(question):
+    backtick_matches = list(_BACKTICK_RE.finditer(question))
+    for m in backtick_matches:
         _add_entities(_lookup_token(m.group(1)))
     if matched:
-        return matched
+        return _disambiguate_with_file_scope(matched)
 
-    # 3. Dotted tokens first (e.g. `MyClass.method`, `module.py`), then single identifiers
+    # If the user explicitly backticked code identifier(s) and none exist in the graph,
+    # do NOT fall back to matching arbitrary prose tokens (e.g. verb "run" -> method `run`).
+    if backtick_matches:
+        return []
+
+    # 3. Dotted tokens first (e.g. `MyClass.method`, `module.py`), then code-like identifiers
     tokens = _TOKEN_RE.findall(question)
     dotted_tokens = [t for t in tokens if "." in t or "/" in t]
     for tok in dotted_tokens:
         _add_entities(_lookup_token(tok))
     if matched:
-        return matched
+        return _disambiguate_with_file_scope(matched)
 
     for tok in tokens:
         if len(tok) < 2:
             continue
         if tok.lower() in _QUERY_STOPWORDS and not any(c.isupper() for c in tok):
             continue
-        # Avoid matching common lowercase English prose words ("model", "setup", "data")
-        # against bare module/notebook stems (`model.py`, `setup.py`).
+        # Only match code-like bare tokens (snake_case or containing uppercase) so
+        # ordinary lowercase English prose verbs/nouns ("run", "step", "train") never
+        # false-link against identically named methods in large repositories.
         is_code_like = ("_" in tok) or any(c.isupper() for c in tok)
-        _add_entities(_lookup_token(tok, allow_bare_module=is_code_like))
+        if is_code_like:
+            _add_entities(_lookup_token(tok, allow_bare_module=True))
 
-    return matched
+    return _disambiguate_with_file_scope(matched)
+
+
+def _disambiguate_with_file_scope(entities: list[Entity]) -> list[Entity]:
+    """Disambiguate code symbols using any co-mentioned containing module/notebook file.
+
+    When a query mentions both a symbol and its containing file path (e.g.
+    `` `Trainer` in `finetune/trainer.py` ``), keep only the symbol entities located in
+    that file and drop the redundant container module so BFS seeds stay focused on the
+    intended symbol rather than expanding the entire file.
+    """
+    containers = [
+        e for e in entities if e.entity_type in (EntityType.MODULE, EntityType.NOTEBOOK)
+    ]
+    symbols = [
+        e for e in entities if e.entity_type not in (EntityType.MODULE, EntityType.NOTEBOOK)
+    ]
+    if not containers or not symbols:
+        return entities
+    container_paths = {c.file_path for c in containers}
+    scoped_symbols = [s for s in symbols if s.file_path in container_paths]
+    return scoped_symbols if scoped_symbols else entities
 
 
 # ---------------------------------------------------------------------------
@@ -373,7 +402,9 @@ _MULTI_HOP_RULES: list[tuple[list[str], list[str], float, str, re.Pattern[str]]]
         0.88,
         "multihop_two_step_calls_out",
         re.compile(
-            r"\b(?:transitively\s+call|2-hop\s+calls|indirectly\s+call|"
+            r"\b(?:transitively\s+call|2-hop\s+calls?(?:\s+(?:chain|path|graph|sequence))?|"
+            r"two[- ]hop\s+calls?(?:\s+(?:chain|path|graph|sequence))?|indirectly\s+call|"
+            r"call\s+(?:chain|path)\s+from\b|"
             r"functions?\s+called\s+by\s+(?:the\s+)?functions?\s+that.+call)\b",
             re.I,
         ),
@@ -393,7 +424,8 @@ _MULTI_HOP_RULES: list[tuple[list[str], list[str], float, str, re.Pattern[str]]]
 
 _GLOBAL_PATTERNS: list[re.Pattern[str]] = [
     re.compile(
-        r"\b(?:overall\s+architecture|high[- ]level\s+(?:overview|architecture|structure)|"
+        r"\b(?:overall\s+architecture|architectural\s+overview|"
+        r"high[- ]level\s+(?:overview|architecture|structure)|"
         r"summarize\s+(?:this|the)\s+(?:repo|repository|codebase|project)|"
         r"what\s+is\s+(?:this|the)\s+(?:repo|repository|codebase|project)\s+about|"
         r"main\s+components\s+of\s+(?:this|the)\s+(?:repo|repository|codebase|project))\b",
@@ -412,16 +444,15 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "calls_out_rule",
         [
             re.compile(
-                r"\b(?:what|which)\s+(?:functions?|methods?|callables?|routines?|symbols?|things?)\s+does\b.+\b(?:call|invoke)\b",
+                r"\b(?:what|which)\b[^?]{0,80}\bdoes\b.+\b(?:call|invoke)\b",
                 re.I,
             ),
-            re.compile(r"\bwhat\s+does\b.+\b(?:call|invoke)\b", re.I),
             re.compile(
                 r"\b(?:what|which)\s+(?:functions?|methods?)\s+(?:are|is)\s+(?:called|invoked)\s+(?:by|in|inside|within)\b",
                 re.I,
             ),
             re.compile(
-                r"\b(?:list|show|find)\s+(?:all\s+)?(?:functions?|methods?|calls?)\s+(?:called|invoked|made)\s+(?:by|in|inside|within)\b",
+                r"\b(?:list|show|find)\s+(?:all\s+)?(?:the\s+)?(?:functions?|methods?|calls?)\s+(?:called|invoked|made)\s+(?:by|in|inside|within)\b",
                 re.I,
             ),
             re.compile(r"^\s*does\s+.+\b(?:call|invoke)\b", re.I),
@@ -436,11 +467,11 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "called_by_rule",
         [
             re.compile(
-                r"\b(?:what|which|who)\s+(?:(?:functions?|methods?|classes|modules?|files?|places?)\s+)?(?:calls?|invokes?)\b",
+                r"\b(?:what|which|who)\b(?![^?]*\bdoes\b)(?:(?!\bthat\b)[^?,.;]){0,80}\b(?:calls?|invokes?)\b",
                 re.I,
             ),
             re.compile(r"\bwhere\s+is\b.+\b(?:called|invoked)\b", re.I),
-            re.compile(r"\b(?:find|list|show)\s+(?:all\s+)?callers?\s+of\b", re.I),
+            re.compile(r"\b(?:find|list|show)\s+(?:all\s+)?(?:the\s+)?callers?\s+of\b", re.I),
         ],
     ),
     # --- IMPORTS_OUT (outgoing IMPORTS: importer -> imported) ---
@@ -452,14 +483,17 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "imports_out_rule",
         [
             re.compile(
-                r"\b(?:what|which)\s+(?:(?:modules?|packages?|libraries|symbols?|files?|dependencies)\s+)?does\b.+\bimport\b",
+                r"\b(?:what|which)\b[^?]{0,80}\bdoes\b.+\bimport\b",
                 re.I,
             ),
             re.compile(
                 r"\b(?:what|which)\s+(?:modules?|packages?|symbols?)\s+(?:are|is)\s+imported\s+(?:by|in|inside|within)\b",
                 re.I,
             ),
-            re.compile(r"\b(?:list|show|find)\s+(?:all\s+)?imports?\s+(?:of|in|inside)\b", re.I),
+            re.compile(
+                r"\b(?:list|show|find)\s+(?:all\s+)?(?:the\s+)?imports?\s+(?:of|in|inside)\b",
+                re.I,
+            ),
             re.compile(r"^\s*does\s+.+\bimport\b", re.I),
         ],
     ),
@@ -472,11 +506,11 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "imported_by_rule",
         [
             re.compile(
-                r"\b(?:what|which|who)\s+(?:(?:modules?|files?|packages?|scripts?|notebooks?)\s+)?imports?\b",
+                r"\b(?:what|which|who)\b(?![^?]*\bdoes\b)[^?,.;]{0,80}\bimports?\b",
                 re.I,
             ),
             re.compile(r"\bwhere\s+is\b.+\bimported\b", re.I),
-            re.compile(r"\b(?:find|list|show)\s+(?:all\s+)?importers?\s+of\b", re.I),
+            re.compile(r"\b(?:find|list|show)\s+(?:all\s+)?(?:the\s+)?importers?\s+of\b", re.I),
         ],
     ),
     # --- SUBCLASSES (incoming INHERITS: child -> base) ---
@@ -488,15 +522,14 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "subclasses_rule",
         [
             re.compile(
-                r"\b(?:what|which)\s+classes\s+(?:inherit\s+from|derive\s+from|extend|subclass|implement)\b",
+                r"\b(?:what|which|who)\b(?![^?]*\bdoes\b)[^?,.;]{0,80}\b(?:inherits?\s+from|derives?\s+from|extends?|subclass(?:es)?)\b",
                 re.I,
             ),
             re.compile(
                 r"\b(?:what|which)\s+(?:are\s+the\s+)?(?:subclasses|child\s+classes|derived\s+classes)\s+of\b",
                 re.I,
             ),
-            re.compile(r"\bwho\s+(?:inherits\s+from|extends|subclasses)\b", re.I),
-            re.compile(r"\b(?:list|show|find)\s+(?:all\s+)?subclasses\s+of\b", re.I),
+            re.compile(r"\b(?:list|show|find)\s+(?:all\s+)?(?:the\s+)?subclasses\s+of\b", re.I),
         ],
     ),
     # --- INHERITS_FROM (outgoing INHERITS: child -> base) ---
@@ -508,7 +541,7 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "inherits_from_rule",
         [
             re.compile(
-                r"\b(?:what|which)\s+(?:base\s+|parent\s+|super\s*)?(?:class(?:es)?|types?)?\s*does\b.+\b(?:inherit\s+from|derive\s+from|extend|subclass)\b",
+                r"\b(?:what|which)\b[^?]{0,80}\bdoes\b.+\b(?:inherit\s+from|derive\s+from|extend|subclass)\b",
                 re.I,
             ),
             re.compile(
@@ -534,7 +567,8 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
                 re.I,
             ),
             re.compile(
-                r"\b(?:list|show|find)\s+(?:all\s+)?(?:methods?|functions?|classes|members?)\s+(?:in|of|inside|within)\b",
+                r"\b(?:list|show|find)\s+(?:all\s+)?(?:the\s+)?(?:methods?|functions?|classes|attributes?|members?|symbols?|cells?)\s+"
+                r"(?:(?:defined|contained|declared|implemented|located)\s+)?(?:in|of|inside|within|by)\b",
                 re.I,
             ),
         ],

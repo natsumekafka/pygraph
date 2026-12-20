@@ -231,3 +231,40 @@ def test_p1_filters_by_relation_and_direction_outperforming_b2_precision(tmp_pat
         ]
     finally:
         store.close()
+
+
+def test_intent_classifier_natural_modifiers_and_file_scope_disambiguation(tmp_path: Path):
+    """Verify modified noun phrases, 2-hop chains, and symbol+file disambiguation."""
+    from pygraph.retrieval.query_intent import extract_symbol_mentions
+
+    clf = QueryIntentClassifier()
+    assert clf.classify("Which loss helper methods does `Trainer.train` invoke?").intent == QueryIntent.CALLS_OUT
+    assert clf.classify("Which entrypoint functions call `Trainer.train`?").intent == QueryIntent.CALLED_BY
+    assert clf.classify("What internal symbols does `trainer.py` import?").intent == QueryIntent.IMPORTS_OUT
+    assert clf.classify("Which Python scripts and notebooks import `utils.py`?").intent == QueryIntent.IMPORTED_BY
+    assert clf.classify("Which dataset classes directly inherit from `BaseDataset`?").intent == QueryIntent.SUBCLASSES
+    assert clf.classify("List the methods defined in `Trainer`.").intent == QueryIntent.CONTAINS
+    assert (
+        clf.classify("Trace the 2-hop call chain from `run_experiment` to `clip_grad`.").intent
+        == QueryIntent.MULTI_HOP
+    )
+    assert clf.classify("Give an architectural overview of the core modules.").intent == QueryIntent.GLOBAL
+    # Descriptive "implements" should NOT misfire as SUBCLASSES
+    assert clf.classify("Which class implements the projection head?").intent != QueryIntent.SUBCLASSES
+
+    graph, store = _setup_synthetic_repo(tmp_path)
+    try:
+        ents = extract_symbol_mentions(
+            "What methods are defined inside `Trainer` in `trainer.py`?",
+            graph,
+        )
+        assert [e.id for e in ents] == ["repo::trainer.py::Trainer"]
+
+        # Unmatched backticked symbol must NOT false-link to lowercase prose verbs ("train")
+        missing_ents = extract_symbol_mentions(
+            "How does `NonExistentRunner.step` train models in this repo?",
+            graph,
+        )
+        assert missing_ents == []
+    finally:
+        store.close()
