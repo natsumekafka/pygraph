@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from loguru import logger
 
+from pygraph.config import get_settings
 from pygraph.indexing.embedder import EmbeddingService
 from pygraph.indexing.metadata_store import MetadataStore
 from pygraph.indexing.vector_store import VectorResult, VectorStore
@@ -41,7 +42,7 @@ class VectorRetriever:
         Embed *question* and return the top-k vector seed chunks (`hop_distance=0`).
 
         Shared identically across B1, B2, and P1 so the initial vector seed set is
-        controlled across all vector-seeded strategies (SKILL.md §9.3).
+        controlled across all vector-seeded strategies.
         """
         if not question or not question.strip():
             return []
@@ -82,22 +83,29 @@ class VectorRetriever:
     async def retrieve(
         self,
         question: str,
-        top_k: int = 10,
+        top_k: int | None = None,
         *,
-        context_token_budget: int = 6000,
+        context_token_budget: int | None = None,
         seed_chunks: list[EvidenceChunk] | None = None,
     ) -> RetrievalResult:
         """Run B1 (Vector-only RAG) and return a structured `RetrievalResult`."""
+        ret_cfg = get_settings().retrieval
+        eff_top_k = top_k if top_k is not None else ret_cfg.top_k
+        eff_budget = (
+            context_token_budget
+            if context_token_budget is not None
+            else ret_cfg.context_token_budget
+        )
         seeds = (
             list(seed_chunks)
             if seed_chunks is not None
-            else await self.retrieve_seeds(question, top_k=top_k)
+            else await self.retrieve_seeds(question, top_k=eff_top_k)
         )
 
         selected, total_tokens = assemble_evidence(
             seeds,
-            top_k=top_k,
-            context_token_budget=context_token_budget,
+            top_k=eff_top_k,
+            context_token_budget=eff_budget,
         )
         seed_entities = list(dict.fromkeys(c.entity_id for c in seeds if c.entity_id))
 

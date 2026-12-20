@@ -45,7 +45,8 @@ class IndexingPipeline:
     Guarantees:
     - Re-indexing unchanged files creates no duplicates and skips re-embedding.
     - Modified files replace stale chunks/vectors (including deleted/renamed symbols).
-    - Deleted files have all their stale chunks, vectors, entities, and file hashes removed.
+    - Deleted files and orphaned ChromaDB vectors are cleanly purged.
+    - SQLite metadata synchronization runs inside a single atomic transaction.
     - Failed embedding or vector upsert never marks a file as successfully indexed.
     """
 
@@ -92,15 +93,21 @@ class IndexingPipeline:
         logger.info(f"  valid_chunks={len(valid_chunks)} (filtered from {len(chunks)})")
 
         idx_cfg = self._settings.index
+        emb_model = getattr(self._embedder, "model", None)
         store = MetadataStore(db_path=idx_cfg.sqlite_path)
-        vec = VectorStore(repo_name=repo_name, path=idx_cfg.chroma_path)
+        vec = VectorStore(
+            repo_name=repo_name,
+            path=idx_cfg.chroma_path,
+            embedding_model=emb_model if isinstance(emb_model, str) else None,
+        )
 
         try:
             if reset:
                 logger.info("  reset=True → clearing existing index")
-                store.delete_chunks_by_repo(repo_name)
-                store.delete_entities_by_repo(repo_name)
-                store.delete_file_hashes_by_repo(repo_name)
+                with store.transaction():
+                    store.delete_chunks_by_repo(repo_name)
+                    store.delete_entities_by_repo(repo_name)
+                    store.delete_file_hashes_by_repo(repo_name)
                 vec.delete_collection()
 
             # -- 1. Detect changed and deleted files ----------------------------
@@ -128,7 +135,7 @@ class IndexingPipeline:
                 ):
                     changed_files.add(c.file_path)
 
-            # -- 2. Identify stale chunks to remove (deleted files + removed symbols in changed files)
+            # -- 2. Identify stale SQLite chunks and orphaned ChromaDB vectors --
             affected_files = deleted_files | changed_files
             stale_chunk_ids: set[str] = set()
             if affected_files and not reset:
@@ -137,6 +144,12 @@ class IndexingPipeline:
                     c.id for c in valid_chunks if c.file_path in changed_files
                 }
                 stale_chunk_ids = old_ids_in_affected - current_ids_in_changed
+
+            # Also purge any orphaned vector IDs in ChromaDB no longer present in valid_chunks
+            orphan_vector_ids: set[str] = set()
+            if existing_vector_ids is not None and not reset:
+                orphan_vector_ids = existing_vector_ids - seen_chunk_ids
+            all_stale_vector_ids = stale_chunk_ids | orphan_vector_ids
 
             # Chunks in changed_files whose content_hash changed OR whose vector is missing
             chunks_in_changed_files = [
@@ -153,7 +166,7 @@ class IndexingPipeline:
             if skipped:
                 logger.info(
                     f"  Incremental: {skipped} chunks unchanged (cached), "
-                    f"{len(chunks_to_embed)} to embed, {len(stale_chunk_ids)} stale to delete"
+                    f"{len(chunks_to_embed)} to embed, {len(all_stale_vector_ids)} stale to delete"
                 )
 
             # -- 3. Embed new/modified chunks -----------------------------------
@@ -179,12 +192,12 @@ class IndexingPipeline:
             else:
                 logger.info("Step 1/3: No new chunks to embed — skipping")
 
-            # -- 4. Update ChromaDB (delete stale + upsert new vectors) ---------
+            # -- 4. Update ChromaDB (delete stale/orphan + upsert new vectors) --
             upsert_ok = False
             if embed_ok:
                 try:
-                    if stale_chunk_ids:
-                        await vec.delete_ids(list(stale_chunk_ids))
+                    if all_stale_vector_ids:
+                        await vec.delete_ids(list(all_stale_vector_ids))
                     if chunks_to_embed:
                         logger.info(
                             f"Step 2/3: Upserting {len(chunks_to_embed)} vectors into ChromaDB…"
@@ -203,31 +216,32 @@ class IndexingPipeline:
                     logger.error(msg)
                     errors.append(msg)
 
-            # -- 5. Persist metadata & file hashes to SQLite (only if vector step succeeded)
+            # -- 5. Persist metadata & file hashes atomically in SQLite ---------
             if upsert_ok and not errors:
                 logger.info("Step 3/3: Synchronizing metadata in SQLite…")
                 try:
-                    if stale_chunk_ids:
-                        store.delete_chunks_by_ids(stale_chunk_ids)
-                    if deleted_files:
-                        store.delete_entities_by_files(repo_name, deleted_files)
-                        store.delete_file_hashes(repo_name, deleted_files)
-                    if changed_files:
-                        store.delete_entities_by_files(repo_name, changed_files)
-                        entities_in_changed = [
-                            e
-                            for e in getattr(graph, "entities", {}).values()
-                            if e.file_path in changed_files
-                        ]
-                        if entities_in_changed:
-                            store.upsert_entities(entities_in_changed)
-                    if chunks_in_changed_files:
-                        store.upsert_chunks(chunks_in_changed_files)
-                    if changed_files:
-                        changed_hashes = {
-                            fp: fh for fp, fh in current_hashes.items() if fp in changed_files
-                        }
-                        store.upsert_file_hashes(repo_name, changed_hashes)
+                    with store.transaction():
+                        if stale_chunk_ids:
+                            store.delete_chunks_by_ids(stale_chunk_ids)
+                        if deleted_files:
+                            store.delete_entities_by_files(repo_name, deleted_files)
+                            store.delete_file_hashes(repo_name, deleted_files)
+                        if changed_files:
+                            store.delete_entities_by_files(repo_name, changed_files)
+                            entities_in_changed = [
+                                e
+                                for e in getattr(graph, "entities", {}).values()
+                                if e.file_path in changed_files
+                            ]
+                            if entities_in_changed:
+                                store.upsert_entities(entities_in_changed)
+                        if chunks_in_changed_files:
+                            store.upsert_chunks(chunks_in_changed_files)
+                        if changed_files:
+                            changed_hashes = {
+                                fp: fh for fp, fh in current_hashes.items() if fp in changed_files
+                            }
+                            store.upsert_file_hashes(repo_name, changed_hashes)
                 except Exception as exc:
                     msg = f"SQLite persist failed: {exc}"
                     logger.error(msg)
@@ -244,7 +258,7 @@ class IndexingPipeline:
             repo_name=repo_name,
             chunks_indexed=len(chunks_to_embed) if (upsert_ok and not errors) else 0,
             chunks_skipped=skipped,
-            chunks_deleted=len(stale_chunk_ids) if (upsert_ok and not errors) else 0,
+            chunks_deleted=len(all_stale_vector_ids) if (upsert_ok and not errors) else 0,
             duration_seconds=duration,
             errors=errors,
         )

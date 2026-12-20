@@ -138,3 +138,111 @@ if __name__ == "__main__":
     enc_call = list(nx_g.get_edge_data(trainer_run, encoder_encode).values())[0]
     assert enc_call["resolution_status"] == ResolutionStatus.RESOLVED.value
 
+
+def test_pytorch_callable_attribute_and_classmethod_factory_resolution(tmp_path: Path):
+    """
+    Verify:
+    1. PyTorch `self.attn = SelfAttention()` -> `self.attn(x)` resolves to `SelfAttention.forward`.
+    2. `@classmethod def from_pretrained(cls)` -> `model = GPT.from_pretrained()` -> `model.generate()`
+       resolves to `GPT.generate` AND `model(x)` resolves to `GPT.forward`.
+    """
+    (tmp_path / "model.py").write_text(
+        '''
+class SelfAttention:
+    def forward(self, x):
+        return x
+
+
+class GPT:
+    def __init__(self):
+        self.attn = SelfAttention()
+
+    @classmethod
+    def from_pretrained(cls, name):
+        return cls()
+
+    def forward(self, x):
+        return self.attn(x)
+
+    def generate(self, idx):
+        return self.forward(idx)
+''',
+        encoding="utf-8",
+    )
+    (tmp_path / "run.py").write_text(
+        '''
+from model import GPT
+
+def infer(x):
+    model = GPT.from_pretrained("gpt2")
+    y = model(x)
+    return model.generate(y)
+''',
+        encoding="utf-8",
+    )
+
+    graph, _ = GraphBuilder(repo_name="pt").build(tmp_path)
+    nx_g = graph.nx_graph
+
+    gpt_fwd = "pt::model.py::GPT::forward"
+    attn_fwd = "pt::model.py::SelfAttention::forward"
+    infer_fn = "pt::run.py::infer"
+    gpt_gen = "pt::model.py::GPT::generate"
+
+    # 1. `self.attn(x)` -> `SelfAttention.forward`
+    assert nx_g.has_edge(gpt_fwd, attn_fwd)
+    attn_edge = list(nx_g.get_edge_data(gpt_fwd, attn_fwd).values())[0]
+    assert attn_edge["resolution_status"] == ResolutionStatus.RESOLVED.value
+    assert attn_edge["call_via"] == "callable_attr"
+
+    # 2. `model = GPT.from_pretrained(...)` -> `model.generate(y)` & `model(x)`
+    assert nx_g.has_edge(infer_fn, gpt_gen)
+    assert nx_g.has_edge(infer_fn, gpt_fwd)
+
+
+def test_init_reexport_and_import_pkg_submod_resolution(tmp_path: Path):
+    """
+    Verify:
+    1. `from pkg import Predictor` resolves through `pkg/__init__.py` re-export.
+    2. `import pkg.utils` binds `pkg` -> `pkg/__init__.py` (NOT `pkg/utils.py`),
+       so `pkg.utils.helper()` resolves accurately.
+    """
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "predictor.py").write_text(
+        "class Predictor:\n    def predict(self):\n        return 1\n",
+        encoding="utf-8",
+    )
+    (pkg / "utils.py").write_text(
+        "def helper():\n    return 2\n",
+        encoding="utf-8",
+    )
+    (pkg / "__init__.py").write_text(
+        "from .predictor import Predictor\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app.py").write_text(
+        "from pkg import Predictor\n"
+        "import pkg.utils\n\n"
+        "def main():\n"
+        "    p = Predictor()\n"
+        "    p.predict()\n"
+        "    return pkg.utils.helper()\n",
+        encoding="utf-8",
+    )
+
+    graph, _ = GraphBuilder(repo_name="reexp").build(tmp_path)
+    nx_g = graph.nx_graph
+
+    app_mod = "reexp::app.py"
+    main_fn = "reexp::app.py::main"
+    pred_cls = "reexp::pkg/predictor.py::Predictor"
+    pred_meth = "reexp::pkg/predictor.py::Predictor::predict"
+    utils_helper = "reexp::pkg/utils.py::helper"
+
+    # Re-exported import resolves directly to `pkg/predictor.py::Predictor`
+    assert nx_g.has_edge(app_mod, pred_cls)
+    # Calls via re-exported class and dotted `pkg.utils.helper()` both resolve
+    assert nx_g.has_edge(main_fn, pred_meth)
+    assert nx_g.has_edge(main_fn, utils_helper)
+

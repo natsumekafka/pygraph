@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import re
 import shutil
 import sqlite3
 from dataclasses import dataclass
@@ -11,6 +13,27 @@ from typing import Any
 
 from loguru import logger
 
+_CHROMA_BATCH_SIZE = 500
+_INVALID_COLL_CHARS_RE = re.compile(r"[^a-zA-Z0-9._-]+")
+
+
+def _sanitize_collection_name(repo_name: str) -> str:
+    """Return a ChromaDB-compliant collection name (3..63 chars, `[a-zA-Z0-9._-]`).
+
+    Preserves clean repository names directly as `{repo_name}_chunks`.
+    """
+    cleaned = _INVALID_COLL_CHARS_RE.sub("_", repo_name.strip()).strip("._-")
+    if not cleaned:
+        cleaned = "repo"
+    candidate = f"{cleaned}_chunks"
+    if len(candidate) > 63:
+        digest = hashlib.md5(repo_name.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
+        prefix = cleaned[: 63 - len(f"_{digest}_chunks")].rstrip("._-")
+        candidate = f"{prefix}_{digest}_chunks"
+    if len(candidate) < 3:
+        candidate = f"r_{candidate}"
+    return candidate
+
 
 @dataclass
 class VectorResult:
@@ -18,8 +41,8 @@ class VectorResult:
 
     chunk_id: str
     score: float          # Distance score (lower = more similar for ChromaDB cosine space)
-    metadata: dict
-    document: str         # The original text that was embedded
+    metadata: dict[str, Any]
+    document: str         # The original text that was stored
 
 
 class VectorStore:
@@ -29,17 +52,46 @@ class VectorStore:
     Each repo gets its own collection: ``{repo_name}_chunks``.
     """
 
-    def __init__(self, repo_name: str, path: str = "./data/chroma") -> None:
+    def __init__(
+        self,
+        repo_name: str,
+        path: str = "./data/chroma",
+        *,
+        embedding_model: str | None = None,
+    ) -> None:
         import chromadb  # type: ignore
 
         self.repo_name = repo_name
         self._path = Path(path)
-        self.collection_name = f"{repo_name}_chunks"
+        self.embedding_model = embedding_model or ""
+        self.collection_name = _sanitize_collection_name(repo_name)
         self._client = chromadb.PersistentClient(path=path)
+
+        coll_meta: dict[str, Any] = {"hnsw:space": "cosine"}
+        if self.embedding_model:
+            coll_meta["embedding_model"] = self.embedding_model
+
         self._collection = self._client.get_or_create_collection(
             name=self.collection_name,
-            metadata={"hnsw:space": "cosine"},
+            metadata=coll_meta,
         )
+
+        # Warn if an existing non-empty collection was indexed with a different embedding model
+        existing_meta = getattr(self._collection, "metadata", None)
+        if (
+            self.embedding_model
+            and isinstance(existing_meta, dict)
+            and existing_meta.get("embedding_model")
+            and existing_meta.get("embedding_model") != self.embedding_model
+            and self._collection.count() > 0
+        ):
+            logger.warning(
+                f"Embedding model mismatch for ChromaDB collection {self.collection_name!r}: "
+                f"indexed with {existing_meta.get('embedding_model')!r}, "
+                f"current config is {self.embedding_model!r}. "
+                f"Run `uv run pygraph index repos/{repo_name} --reset` to avoid mixing vector spaces."
+            )
+
         logger.debug(
             f"VectorStore ready: collection={self.collection_name!r}, "
             f"existing_count={self._collection.count()}"
@@ -53,11 +105,11 @@ class VectorStore:
         self,
         ids: list[str],
         embeddings: list[list[float]],
-        metadatas: list[dict],
+        metadatas: list[dict[str, Any]],
         documents: list[str],
     ) -> None:
         """
-        Insert or update embeddings in bulk.
+        Insert or update embeddings in bounded batches.
 
         All four lists must have the same length.
         ChromaDB upsert is idempotent — safe to call multiple times.
@@ -65,32 +117,41 @@ class VectorStore:
         if not ids:
             return
 
-        sanitized: Any = [_sanitize_metadata(m) for m in metadatas]
-        emb_arg: Any = embeddings
+        sanitized: list[dict[str, Any]] = [_sanitize_metadata(m) for m in metadatas]
 
-        await asyncio.to_thread(
-            self._collection.upsert,
-            ids=ids,
-            embeddings=emb_arg,
-            metadatas=sanitized,
-            documents=documents,
-        )
+        for start in range(0, len(ids), _CHROMA_BATCH_SIZE):
+            end = start + _CHROMA_BATCH_SIZE
+            emb_arg: Any = embeddings[start:end]
+            meta_arg: Any = sanitized[start:end]
+            await asyncio.to_thread(
+                self._collection.upsert,
+                ids=ids[start:end],
+                embeddings=emb_arg,
+                metadatas=meta_arg,
+                documents=documents[start:end],
+            )
         logger.debug(f"Upserted {len(ids)} vectors into {self.collection_name!r}")
 
     async def delete_ids(self, ids: list[str]) -> None:
-        """Delete specific chunk vectors by ID from the ChromaDB collection."""
+        """Delete specific chunk vectors by ID in bounded batches."""
         if not ids:
             return
-        await asyncio.to_thread(self._collection.delete, ids=list(ids))
-        logger.debug(f"Deleted {len(ids)} stale vectors from {self.collection_name!r}")
+        id_list = list(ids)
+        for start in range(0, len(id_list), _CHROMA_BATCH_SIZE):
+            batch = id_list[start : start + _CHROMA_BATCH_SIZE]
+            await asyncio.to_thread(self._collection.delete, ids=batch)
+        logger.debug(f"Deleted {len(id_list)} stale vectors from {self.collection_name!r}")
 
     def delete_collection(self) -> None:
         """Drop the entire collection and clean up orphaned HNSW segment directories."""
         self._client.delete_collection(name=self.collection_name)
         logger.info(f"Deleted ChromaDB collection {self.collection_name!r}")
+        coll_meta: dict[str, Any] = {"hnsw:space": "cosine"}
+        if self.embedding_model:
+            coll_meta["embedding_model"] = self.embedding_model
         self._collection = self._client.get_or_create_collection(
             name=self.collection_name,
-            metadata={"hnsw:space": "cosine"},
+            metadata=coll_meta,
         )
         _cleanup_orphan_segments(self._path)
 
@@ -102,17 +163,18 @@ class VectorStore:
         self,
         embedding: list[float],
         n_results: int = 10,
-        where: dict | None = None,
+        where: dict[str, Any] | None = None,
     ) -> list[VectorResult]:
         """Find the *n_results* most similar chunks to *embedding*."""
         total = self._collection.count()
         if total == 0:
             return []
 
-        kwargs: dict = {
+        kwargs: dict[str, Any] = {
             "query_embeddings": [embedding],
             "n_results": min(n_results, total),
-            "include": ["embeddings", "metadatas", "documents", "distances"],
+            # Omit raw embeddings to avoid transferring unused 1024-d float arrays
+            "include": ["metadatas", "documents", "distances"],
         }
         if where:
             kwargs["where"] = where
@@ -140,12 +202,14 @@ class VectorStore:
         embedder: EmbeddingService,  # type: ignore[name-defined]  # noqa: F821
         n_results: int = 10,
     ) -> list[VectorResult]:
-        """Convenience: embed *text* then query."""
+        """Convenience: embed *text* with query instruction formatting then search."""
         from pygraph.indexing.embedder import EmbeddingService
 
         svc = embedder if isinstance(embedder, EmbeddingService) else EmbeddingService()
-        vectors = await svc.embed_texts([text])
-        return await self.query(vectors[0], n_results=n_results)
+        query_vec = await svc.embed_query(text)
+        if not query_vec:
+            return []
+        return await self.query(query_vec, n_results=n_results)
 
     # ------------------------------------------------------------------
     # Stats
@@ -199,12 +263,12 @@ def _cleanup_orphan_segments(chroma_dir: Path) -> int:
     return removed
 
 
-def _sanitize_metadata(meta: dict) -> dict:
+def _sanitize_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     """
     ChromaDB only accepts str | int | float | bool values.
     Convert everything else to string.
     """
-    out: dict = {}
+    out: dict[str, Any] = {}
     for k, v in meta.items():
         if isinstance(v, (str, int, float, bool)):
             out[k] = v

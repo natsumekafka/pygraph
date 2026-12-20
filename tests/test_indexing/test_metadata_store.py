@@ -125,3 +125,30 @@ def test_stats_after_inserts(store):
     store.upsert_chunks([_make_chunk(1), _make_chunk(2)])
     s = store.stats()
     assert s["chunks"] == 2
+
+
+def test_large_in_clause_batching_exceeds_sqlite_999_limit(store):
+    """Querying and deleting >1,000 IDs must batch cleanly below SQLITE_MAX_VARIABLE_NUMBER."""
+    chunks = [_make_chunk(i) for i in range(1100)]
+    store.upsert_chunks(chunks)
+
+    eids = [c.entity_id for c in chunks]
+    fetched = store.get_chunks_by_entity_ids("test_repo", eids)
+    assert len(fetched) == 1100
+
+    deleted = store.delete_chunks_by_ids([c.id for c in chunks])
+    assert deleted == 1100
+    assert store.stats()["chunks"] == 0
+
+
+def test_atomic_transaction_rolls_back_on_error(store):
+    store.upsert_chunks([_make_chunk(1)])
+    try:
+        with store.transaction():
+            store.upsert_chunks([_make_chunk(2)])
+            raise RuntimeError("Simulated disk error mid-transaction")
+    except RuntimeError:
+        pass
+    # Chunk 2 must have been rolled back; only chunk 1 remains
+    assert store.stats()["chunks"] == 1
+    assert store.get_chunk("chunk-2") is None

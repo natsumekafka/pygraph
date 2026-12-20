@@ -1,60 +1,85 @@
-"""Automated evaluation runner for B0, B1, B2, P1, and P1 ablations (Phase 6).
-
-Usage:
-    # Fast retrieval + efficiency benchmark on minGPT (all 30 questions, ~15s):
-    uv run python evaluation/run_experiment.py --dataset evaluation/datasets/mingpt_benchmark.json
-
-    # Run only the held-out test split (40%):
-    uv run python evaluation/run_experiment.py --dataset evaluation/datasets/mingpt_benchmark.json --split test
-
-    # Include P1 ablations (no-relation, no-direction):
-    uv run python evaluation/run_experiment.py --dataset evaluation/datasets/mingpt_benchmark.json --strategies B0,B1,B2,P1,P1_no_relation,P1_no_direction
-
-    # Full end-to-end benchmark WITH qwen2.5-coder:3b answer generation + citation + abstention:
-    uv run python evaluation/run_experiment.py --dataset evaluation/datasets/mingpt_benchmark.json --split test --with-generation
-"""
+"""Automated evaluation runner for B1-B4, P1, and P1 ablations."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
-import pickle
-import sys
 import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
 from rich.console import Console
 from rich.table import Table
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT))
-sys.path.insert(0, str(_ROOT / "src"))
-
-from evaluation.metrics import (  # noqa: E402
+from pygraph.config import get_settings
+from pygraph.evaluation.metrics import (
     BenchmarkQuestion,
     RetrievedSpan,
     aggregate_strategy_records,
     compute_retrieval_metrics,
+    paired_significance_test,
 )
-from pygraph.config import get_settings  # noqa: E402
-from pygraph.generation.answerer import AnswerGenerator  # noqa: E402
-from pygraph.indexing.embedder import EmbeddingService  # noqa: E402
-from pygraph.indexing.metadata_store import MetadataStore  # noqa: E402
-from pygraph.indexing.vector_store import VectorStore  # noqa: E402
-from pygraph.retrieval.base import RetrievalResult  # noqa: E402
-from pygraph.retrieval.basic_graphrag import BasicGraphRetriever  # noqa: E402
-from pygraph.retrieval.direct_graph import DirectGraphRetriever  # noqa: E402
-from pygraph.retrieval.query_intent import QueryIntent, QueryIntentClassifier, QueryPlan  # noqa: E402
-from pygraph.retrieval.relation_aware import RelationAwareGraphRetriever  # noqa: E402
-from pygraph.retrieval.vector_rag import VectorRetriever  # noqa: E402
+from pygraph.generation.answerer import AnswerGenerator
+from pygraph.graph.storage import load_graph_cache
+from pygraph.indexing.embedder import EmbeddingService
+from pygraph.indexing.metadata_store import MetadataStore
+from pygraph.indexing.vector_store import VectorStore
+from pygraph.retrieval.b1_vector_rag import VectorRetriever
+from pygraph.retrieval.b2_hybrid_rag import HybridRetriever
+from pygraph.retrieval.b3_ego_graphrag import BasicGraphRetriever
+from pygraph.retrieval.b4_hipporag_ppr import PPRGraphRetriever
+from pygraph.retrieval.base import RetrievalResult
+from pygraph.retrieval.p1_relation_aware import RelationAwareGraphRetriever
+from pygraph.retrieval.query_intent import QueryIntent, QueryIntentClassifier, QueryPlan
 
 console = Console()
 
 ALL_RELATION_TYPES = ["calls", "imports", "inherits", "contains"]
+DEFAULT_RESULTS_DIR = Path("experiments/results")
+
+
+def load_experiment_config(config_path: str | Path) -> dict[str, Any]:
+    """Load an experiment YAML config (e.g. `experiments/configs/baseline_experiment.yaml`)."""
+    raw = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Invalid experiment YAML config: {config_path}")
+    return raw
+
+
+def _compute_statistical_comparisons(
+    per_strategy_records: dict[str, list[dict[str, Any]]],
+    *,
+    reference: str = "P1",
+    seed: int = 42,
+) -> dict[str, dict[str, dict[str, float]]]:
+    """Compute paired bootstrap 95% CI and permutation p-value for *reference* vs each baseline."""
+    if reference not in per_strategy_records:
+        return {}
+    ref_ans = [r for r in per_strategy_records[reference] if r.get("answerable", True)]
+    if not ref_ans:
+        return {}
+
+    metrics_to_test = ("recall@5", "mrr", "ndcg@5")
+    comparisons: dict[str, dict[str, dict[str, float]]] = {}
+    for strat, recs in per_strategy_records.items():
+        if strat == reference:
+            continue
+        base_ans = [r for r in recs if r.get("answerable", True)]
+        if len(base_ans) != len(ref_ans):
+            continue
+        comparisons[f"{reference}_vs_{strat}"] = {
+            m: paired_significance_test(
+                [float(r["retrieval_metrics"][m]) for r in base_ans],
+                [float(r["retrieval_metrics"][m]) for r in ref_ans],
+                seed=seed,
+            )
+            for m in metrics_to_test
+        }
+    return comparisons
 
 
 def _to_retrieved_spans(res: RetrievalResult) -> list[RetrievedSpan]:
@@ -75,7 +100,7 @@ def _to_retrieved_spans(res: RetrievalResult) -> list[RetrievedSpan]:
 
 
 def _ablate_plan(plan: QueryPlan, mode: str) -> QueryPlan:
-    """Create diagnostic ablation QueryPlans (SKILL.md §13)."""
+    """Create diagnostic ablation QueryPlans by relaxing relation or direction filters."""
     if (
         plan.intent in (QueryIntent.SEMANTIC, QueryIntent.GLOBAL, QueryIntent.UNKNOWN)
         or not plan.relation_types
@@ -83,15 +108,12 @@ def _ablate_plan(plan: QueryPlan, mode: str) -> QueryPlan:
     ):
         return plan
     if mode == "P1_no_relation":
-        # Keep direction & hop budget, allow all 4 relation types
-        direction = plan.directions[0] if plan.directions else "both"
         return replace(
             plan,
             relation_types=list(ALL_RELATION_TYPES),
-            directions=[direction],
+            directions=list(plan.directions) if plan.directions else ["both"],
         )
     if mode == "P1_no_direction":
-        # Keep relation types, remove direction filter ("both")
         return replace(
             plan,
             directions=["both" for _ in plan.relation_types],
@@ -99,52 +121,61 @@ def _ablate_plan(plan: QueryPlan, mode: str) -> QueryPlan:
     return plan
 
 
-async def _run_benchmark(
+async def run_benchmark(
     questions: list[BenchmarkQuestion],
     strategies: list[str],
     *,
-    top_k: int = 10,
-    max_hops: int = 1,
-    context_token_budget: int = 6000,
+    top_k: int | None = None,
+    max_hops: int | None = None,
+    context_token_budget: int | None = None,
     with_generation: bool = False,
 ) -> dict[str, Any]:
+    """Execute benchmark strategies across *questions* and return a structured report."""
     cfg = get_settings()
+    eff_top_k = top_k if top_k is not None else cfg.retrieval.top_k
+    eff_max_hops = max_hops if max_hops is not None else cfg.retrieval.max_hops
+    eff_budget = (
+        context_token_budget
+        if context_token_budget is not None
+        else cfg.retrieval.context_token_budget
+    )
     classifier = QueryIntentClassifier()
     embedder = EmbeddingService()
     generator = AnswerGenerator() if with_generation else None
 
-    # Cache loaded graphs and vector stores per repository
     repo_graphs: dict[str, Any] = {}
     repo_vecs: dict[str, VectorStore] = {}
 
     for q in questions:
         if q.repository not in repo_graphs:
-            cache_file = _ROOT / "data" / "cache" / f"graph_{q.repository}.pkl"
-            if not cache_file.exists():
-                raise FileNotFoundError(
-                    f"Graph cache not found: {cache_file}. Run step1_parse.py first."
-                )
-            with open(cache_file, "rb") as fh:
-                graph, _ = pickle.load(fh)
+            graph, _ = load_graph_cache(q.repository)
             repo_graphs[q.repository] = graph
-            vec = VectorStore(repo_name=q.repository, path=cfg.index.chroma_path)
+            vec = VectorStore(
+                repo_name=q.repository,
+                path=cfg.index.chroma_path,
+                embedding_model=cfg.embedding.model,
+            )
             if vec.count() == 0:
                 raise RuntimeError(
-                    f"ChromaDB collection for '{q.repository}' is empty. Run step2_index.py first."
+                    f"ChromaDB collection for '{q.repository}' is empty. "
+                    f"Run `pygraph index repos/{q.repository}` first."
                 )
             repo_vecs[q.repository] = vec
 
     per_strategy_records: dict[str, list[dict[str, Any]]] = {s: [] for s in strategies}
-    needs_vector = any(s != "B0" for s in strategies)
+    needs_vector = any(s != "P1_no_vector" for s in strategies)
 
-    # Phase A: Run retrieval for all questions (keeps embedding model hot in VRAM!)
+    # Stage 1: Execute retrieval for all questions before loading the generation model
     pending_gen: list[tuple[str, BenchmarkQuestion, RetrievalResult, dict[str, Any]]] = []
 
     with MetadataStore(db_path=cfg.index.sqlite_path) as store:
+        hybrid_cache: dict[str, HybridRetriever] = {}
+        ppr_cache: dict[str, PPRGraphRetriever] = {}
+
         for idx, q in enumerate(questions, 1):
             graph = repo_graphs[q.repository]
             vec = repo_vecs[q.repository]
-            plan = classifier.classify(q.question)
+            plan = classifier.classify(q.question, graph=graph)
 
             b1 = VectorRetriever(
                 repo_name=q.repository, vec=vec, store=store, embedder=embedder
@@ -153,7 +184,7 @@ async def _run_benchmark(
             seed_ms = 0.0
             if needs_vector:
                 t_seed = time.perf_counter()
-                seeds = await b1.retrieve_seeds(q.question, top_k=top_k)
+                seeds = await b1.retrieve_seeds(q.question, top_k=eff_top_k)
                 seed_ms = (time.perf_counter() - t_seed) * 1000.0
 
             console.print(
@@ -163,55 +194,90 @@ async def _run_benchmark(
 
             for strat in strategies:
                 t0 = time.perf_counter()
-                if strat == "B0":
-                    b0 = DirectGraphRetriever(
-                        repo_name=q.repository, graph=graph, store=store
+                if strat == "P1_no_vector":
+                    p1_nv = RelationAwareGraphRetriever(
+                        repo_name=q.repository,
+                        graph=graph,
+                        store=store,
+                        use_vector_seed=False,
                     )
-                    res = b0.retrieve(
+                    res = await p1_nv.retrieve(
                         q.question,
                         plan=plan,
-                        top_k=top_k,
-                        max_hops=max_hops,
-                        context_token_budget=context_token_budget,
+                        top_k=eff_top_k,
+                        context_token_budget=eff_budget,
                     )
+                    res.strategy = strat
                     ret_ms = (time.perf_counter() - t0) * 1000.0
                 elif strat == "B1":
                     res = await b1.retrieve(
                         q.question,
-                        top_k=top_k,
-                        context_token_budget=context_token_budget,
+                        top_k=eff_top_k,
+                        context_token_budget=eff_budget,
                         seed_chunks=seeds,
                     )
                     ret_ms = seed_ms + (time.perf_counter() - t0) * 1000.0
                 elif strat == "B2":
-                    b2 = BasicGraphRetriever(
+                    b2 = hybrid_cache.get(q.repository)
+                    if b2 is None:
+                        b2 = HybridRetriever(
+                            repo_name=q.repository, store=store, vector_retriever=b1
+                        )
+                        hybrid_cache[q.repository] = b2
+                    res = await b2.retrieve(
+                        q.question,
+                        seed_chunks=seeds,
+                        top_k=eff_top_k,
+                        context_token_budget=eff_budget,
+                    )
+                    ret_ms = seed_ms + (time.perf_counter() - t0) * 1000.0
+                elif strat == "B3":
+                    b3 = BasicGraphRetriever(
                         repo_name=q.repository,
                         graph=graph,
                         store=store,
                         vector_retriever=b1,
                     )
-                    res = await b2.retrieve(
+                    res = await b3.retrieve(
                         q.question,
                         seed_chunks=seeds,
-                        max_hops=max_hops,
-                        top_k=top_k,
-                        context_token_budget=context_token_budget,
+                        max_hops=eff_max_hops,
+                        top_k=eff_top_k,
+                        context_token_budget=eff_budget,
                     )
                     ret_ms = seed_ms + (time.perf_counter() - t0) * 1000.0
-                elif strat in ("P1", "P1_no_relation", "P1_no_direction"):
+                elif strat == "B4":
+                    b4 = ppr_cache.get(q.repository)
+                    if b4 is None:
+                        b4 = PPRGraphRetriever(
+                            repo_name=q.repository,
+                            graph=graph,
+                            store=store,
+                            vector_retriever=b1,
+                        )
+                        ppr_cache[q.repository] = b4
+                    res = await b4.retrieve(
+                        q.question,
+                        seed_chunks=seeds,
+                        top_k=eff_top_k,
+                        context_token_budget=eff_budget,
+                    )
+                    ret_ms = seed_ms + (time.perf_counter() - t0) * 1000.0
+                elif strat in ("P1", "P1_no_symbol_seed", "P1_no_relation", "P1_no_direction"):
                     p1 = RelationAwareGraphRetriever(
                         repo_name=q.repository,
                         graph=graph,
                         store=store,
                         vector_retriever=b1,
+                        use_symbol_seed=(strat != "P1_no_symbol_seed"),
                     )
                     eff_plan = _ablate_plan(plan, strat)
                     res = await p1.retrieve(
                         q.question,
                         seed_chunks=seeds,
                         plan=eff_plan,
-                        top_k=top_k,
-                        context_token_budget=context_token_budget,
+                        top_k=eff_top_k,
+                        context_token_budget=eff_budget,
                     )
                     res.strategy = strat
                     ret_ms = seed_ms + (time.perf_counter() - t0) * 1000.0
@@ -258,14 +324,14 @@ async def _run_benchmark(
                 if generator is not None:
                     pending_gen.append((strat, q, res, rec))
 
-    # Phase B: Unload embedding model once, then run all LLM generations at 100% GPU!
+    # Stage 2: Unload the embedding model, then execute LLM answer generation
     if generator is not None and pending_gen:
         await embedder.unload()
         console.print(
             f"\n[bold cyan]Running LLM generation ({cfg.llm.model}) "
             f"for {len(pending_gen)} strategy-question pairs…[/bold cyan]"
         )
-        for idx, (strat, q, res, rec) in enumerate(pending_gen, 1):
+        for idx, (_strat, q, res, rec) in enumerate(pending_gen, 1):
             graph = repo_graphs[q.repository]
             ans = await generator.generate(
                 q.question,
@@ -289,29 +355,36 @@ async def _run_benchmark(
         strat: aggregate_strategy_records(recs)
         for strat, recs in per_strategy_records.items()
     }
+    stat_comparisons = _compute_statistical_comparisons(
+        per_strategy_records,
+        reference="P1",
+        seed=cfg.llm.seed,
+    )
     return {
         "timestamp_utc": datetime.now(UTC).isoformat(),
         "config": {
             "strategies": strategies,
-            "top_k": top_k,
-            "max_hops": max_hops,
-            "context_token_budget": context_token_budget,
+            "top_k": eff_top_k,
+            "max_hops": eff_max_hops,
+            "context_token_budget": eff_budget,
             "with_generation": with_generation,
             "embedding_model": cfg.embedding.model,
             "llm_model": cfg.llm.model if with_generation else None,
+            "llm_num_ctx": cfg.llm.num_ctx if with_generation else None,
             "llm_temperature": cfg.llm.temperature if with_generation else None,
             "llm_seed": cfg.llm.seed if with_generation else None,
         },
         "summary": summary,
+        "statistical_comparisons": stat_comparisons,
         "per_strategy_results": per_strategy_records,
     }
 
 
-def _print_summary_tables(report: dict[str, Any]) -> None:
+def print_summary_tables(report: dict[str, Any]) -> None:
+    """Render formatted Rich summary tables for retrieval, query-type, and grounding metrics."""
     summary = report["summary"]
     strategies = list(summary.keys())
 
-    # 1. Overall Retrieval & Efficiency Table
     t1 = Table(title="Overall Retrieval & Efficiency Comparison", header_style="bold magenta")
     t1.add_column("Strategy", style="cyan", no_wrap=True)
     t1.add_column("Recall@5", justify="right", style="green")
@@ -342,10 +415,7 @@ def _print_summary_tables(report: dict[str, Any]) -> None:
     console.print()
     console.print(t1)
 
-    # 2. Breakdown by Query Type (Recall@5 / MRR)
-    qtypes = sorted(
-        {qt for s in strategies for qt in summary[s]["by_query_type"].keys()}
-    )
+    qtypes = sorted({qt for s in strategies for qt in summary[s]["by_query_type"].keys()})
     if qtypes:
         t2 = Table(title="Recall@5 / MRR Breakdown by Query Type", header_style="bold magenta")
         t2.add_column("Query Type", style="white", no_wrap=True)
@@ -365,15 +435,11 @@ def _print_summary_tables(report: dict[str, Any]) -> None:
             row = [qt, str(n_q)]
             for s in strategies:
                 m = summary[s]["by_query_type"].get(qt)
-                if m:
-                    row.append(f"{m['recall@5']:.2f} / {m['mrr']:.2f}")
-                else:
-                    row.append("-")
+                row.append(f"{m['recall@5']:.2f} / {m['mrr']:.2f}" if m else "-")
             t2.add_row(*row)
         console.print()
         console.print(t2)
 
-    # 3. Grounding & Abstention Table (if --with-generation)
     if any(summary[s]["grounding"] for s in strategies):
         t3 = Table(title="Grounding, Citations & Abstention", header_style="bold magenta")
         t3.add_column("Strategy", style="cyan", no_wrap=True)
@@ -398,14 +464,103 @@ def _print_summary_tables(report: dict[str, Any]) -> None:
         console.print()
         console.print(t3)
 
+    stat_comps = report.get("statistical_comparisons") or {}
+    if stat_comps:
+        t4 = Table(
+            title="Paired Statistical Significance (P1 vs Baselines — Bootstrap 95% CI & Permutation p)",
+            header_style="bold magenta",
+        )
+        t4.add_column("Comparison", style="cyan", no_wrap=True)
+        for m in ("recall@5", "mrr", "ndcg@5"):
+            t4.add_column(f"Δ {m.upper()} [95% CI] (p)", justify="right", style="green")
+        for comp_name, metrics_map in stat_comps.items():
+            row = [comp_name]
+            for m in ("recall@5", "mrr", "ndcg@5"):
+                st = metrics_map.get(m, {})
+                sig = "*" if float(st.get("p_value", 1.0)) < 0.05 else ""
+                row.append(
+                    f"{st.get('mean_diff', 0.0):+.3f} "
+                    f"[{st.get('ci95_low', 0.0):+.3f}, {st.get('ci95_high', 0.0):+.3f}] "
+                    f"(p={st.get('p_value', 1.0):.3f}{sig})"
+                )
+            t4.add_row(*row)
+        console.print()
+        console.print(t4)
 
-def main() -> None:
+
+def run_experiment_cli(
+    *,
+    dataset: str | Path,
+    split: str = "all",
+    strategies: list[str] | None = None,
+    top_k: int | None = None,
+    max_hops: int | None = None,
+    context_token_budget: int | None = None,
+    config_path: str | Path | None = None,
+    with_generation: bool = False,
+    output: str | Path | None = None,
+) -> Path:
+    """Load dataset (and optional YAML config), run benchmark, print tables, and write JSON report."""
+    exp_cfg: dict[str, Any] = load_experiment_config(config_path) if config_path else {}
+    ret_yaml = exp_cfg.get("retrieval", {}) if isinstance(exp_cfg.get("retrieval"), dict) else {}
+
+    eff_strategies = strategies or list(ret_yaml.get("strategies", ["B1", "B2", "B3", "B4", "P1"]))
+    eff_top_k = top_k if top_k is not None else ret_yaml.get("vector_top_k")
+    eff_hops = max_hops if max_hops is not None else ret_yaml.get("graph_max_hops")
+    eff_budget = (
+        context_token_budget
+        if context_token_budget is not None
+        else ret_yaml.get("context_token_budget")
+    )
+
+    dataset_path = Path(dataset)
+    raw = json.loads(dataset_path.read_text(encoding="utf-8"))
+    all_questions = [BenchmarkQuestion.from_dict(item) for item in raw["questions"]]
+    questions = all_questions if split == "all" else [q for q in all_questions if q.split == split]
+
+    console.print(
+        f"[bold cyan]PyGraph Benchmark[/bold cyan]  dataset=[green]{dataset_path.name}[/green]  "
+        f"split=[yellow]{split}[/yellow] ({len(questions)} questions)  "
+        f"strategies={eff_strategies}  generation={with_generation}\n"
+    )
+
+    report = asyncio.run(
+        run_benchmark(
+            questions,
+            eff_strategies,
+            top_k=eff_top_k,
+            max_hops=eff_hops,
+            context_token_budget=eff_budget,
+            with_generation=with_generation,
+        )
+    )
+    report["dataset"] = {
+        "name": raw.get("dataset_name", dataset_path.stem),
+        "path": str(dataset_path),
+        "split": split,
+        "commit": raw.get("commit", ""),
+    }
+
+    print_summary_tables(report)
+
+    out_path = (
+        Path(output)
+        if output
+        else DEFAULT_RESULTS_DIR / f"{dataset_path.stem}_{split}.json"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    console.print(f"\n[green]✓ Saved machine-readable results to:[/green] [bold]{out_path}[/bold]")
+    return out_path
+
+
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        description="Automated evaluation runner for B1–B4, P1, and P1 ablations."
     )
     parser.add_argument(
         "--dataset",
-        default="evaluation/datasets/mingpt_benchmark.json",
+        required=True,
         help="Path to benchmark JSON dataset",
     )
     parser.add_argument(
@@ -415,12 +570,17 @@ def main() -> None:
         help="Dataset split to evaluate (default: all)",
     )
     parser.add_argument(
-        "--strategies",
-        default="B0,B1,B2,P1",
-        help="Comma-separated strategies (default: B0,B1,B2,P1; optional: P1_no_relation,P1_no_direction)",
+        "--config",
+        default=None,
+        help="Optional experiment YAML config path (e.g. experiments/configs/baseline_experiment.yaml)",
     )
-    parser.add_argument("--top-k", type=int, default=10, help="Top-k retrieval limit (default: 10)")
-    parser.add_argument("--hops", type=int, default=1, help="Max graph hops for B0/B2 (default: 1)")
+    parser.add_argument(
+        "--strategies",
+        default=None,
+        help="Comma-separated strategies (overrides YAML config)",
+    )
+    parser.add_argument("--top-k", type=int, default=None, help="Top-k retrieval limit")
+    parser.add_argument("--hops", type=int, default=None, help="Max graph hops for B3/P1_no_vector")
     parser.add_argument(
         "--with-generation",
         action="store_true",
@@ -431,50 +591,15 @@ def main() -> None:
         default=None,
         help="Output JSON path (default: experiments/results/<dataset>_<split>.json)",
     )
-    args = parser.parse_args()
-
-    dataset_path = Path(args.dataset)
-    raw = json.loads(dataset_path.read_text(encoding="utf-8"))
-    all_questions = [BenchmarkQuestion.from_dict(item) for item in raw["questions"]]
-    if args.split != "all":
-        questions = [q for q in all_questions if q.split == args.split]
-    else:
-        questions = all_questions
-
-    strategies = [s.strip() for s in args.strategies.split(",") if s.strip()]
-    console.print(
-        f"[bold cyan]PyGraph Benchmark[/bold cyan]  dataset=[green]{dataset_path.name}[/green]  "
-        f"split=[yellow]{args.split}[/yellow] ({len(questions)} questions)  "
-        f"strategies={strategies}  generation={args.with_generation}\n"
+    args = parser.parse_args(argv)
+    strategies = [s.strip() for s in args.strategies.split(",") if s.strip()] if args.strategies else None
+    run_experiment_cli(
+        dataset=args.dataset,
+        split=args.split,
+        strategies=strategies,
+        top_k=args.top_k,
+        max_hops=args.hops,
+        config_path=args.config,
+        with_generation=args.with_generation,
+        output=args.output,
     )
-
-    report = asyncio.run(
-        _run_benchmark(
-            questions,
-            strategies,
-            top_k=args.top_k,
-            max_hops=args.hops,
-            with_generation=args.with_generation,
-        )
-    )
-    report["dataset"] = {
-        "name": raw.get("dataset_name", dataset_path.stem),
-        "path": str(dataset_path),
-        "split": args.split,
-        "commit": raw.get("commit", ""),
-    }
-
-    _print_summary_tables(report)
-
-    out_path = (
-        Path(args.output)
-        if args.output
-        else _ROOT / "experiments" / "results" / f"{dataset_path.stem}_{args.split}.json"
-    )
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    console.print(f"\n[green]✓ Saved machine-readable results to:[/green] [bold]{out_path}[/bold]")
-
-
-if __name__ == "__main__":
-    main()

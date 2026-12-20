@@ -1,4 +1,4 @@
-"""Answer generation, abstention gating, and citation validation (Phase 5)."""
+"""Answer generation, fair abstention gating, and strict citation validation (Module 6)."""
 
 from __future__ import annotations
 
@@ -16,9 +16,11 @@ from pygraph.generation.prompt import build_generation_prompt, format_citation
 from pygraph.graph.schema import KnowledgeGraph
 from pygraph.retrieval.base import EvidenceChunk, RetrievalResult
 
+_GRAPH_ONLY_STRATEGIES = frozenset({"P1_NO_VECTOR"})
+
 
 class AnswerCategory(StrEnum):
-    """Structured response categories defined in SKILL.md §10.2."""
+    """Structured response categories for grounded generation and abstention."""
 
     ANSWERED = "ANSWERED"
     INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
@@ -31,8 +33,8 @@ class AbstentionConfig:
     """
     Calibratable thresholds for the pre-generation abstention gate.
 
-    Default values are conservative starting points; calibrate on the
-    development split in Phase 6-7 rather than tuning on the test split.
+    Default values are conservative starting points and should be calibrated
+    on the development split rather than tuned on the held-out test split.
     """
 
     min_evidence_chunks: int = 1
@@ -96,33 +98,14 @@ class _AsyncCompleter(Protocol):
 
 
 # ---------------------------------------------------------------------------
-# Out-of-scope & LLM refusal heuristics
+# English domain hints & LLM refusal detection (zero hardcoded OOD keywords)
 # ---------------------------------------------------------------------------
-
-_OUT_OF_SCOPE_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(
-        r"\b(weather|forecast|temperature\s+outside|recipe|cook|restaurant|flight|"
-        r"stock\s+price|bitcoin|crypto|president|capital\s+of|football|soccer|"
-        r"movie|song|lyrics|translate\s+to|horoscope)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\b(thời\s*tiết|nấu\s*ăn|món\s*ăn|giá\s*vàng|bóng\s*đá|thủ\s*đô|"
-        r"lịch\s*chiếu\s*phim|tử\s*vi)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\b(rust\s+borrow\s+checker|java\s+jvm|c\+\+\s+template|kubernetes\s+pod|"
-        r"terraform\s+state|sql\s+stored\s+procedure|react\s+hooks|css\s+flexbox)\b",
-        re.IGNORECASE,
-    ),
-)
 
 _CODE_DOMAIN_HINT_RE = re.compile(
     r"\b(function|method|class|module|file|import|inherit|subclass|call|caller|"
     r"notebook|cell|train\w*|model|forward|layer|attention|token\w*|config\w*|"
     r"loss|optimizer|dataset|tensor|parameter|script|repo|repository|code|loop|"
-    r"hàm|lớp|phương\s*thức|kế\s*thừa|gọi|mã\s*nguồn)\b",
+    r"encoder|decoder|checkpoint|gradient|weight|python|api|package)\b",
     re.IGNORECASE,
 )
 
@@ -130,19 +113,21 @@ _LLM_REFUSAL_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"insufficient\s+evidence", re.IGNORECASE),
     re.compile(r"does\s+not\s+contain\s+enough\s+information", re.IGNORECASE),
     re.compile(r"not\s+enough\s+information\s+in\s+the\s+(retrieved|supplied|provided)", re.IGNORECASE),
-    re.compile(r"cannot\s+(determine|answer|verify)\s+(this\s+)?from\s+the\s+(retrieved|supplied|provided)", re.IGNORECASE),
-    re.compile(r"không\s+đủ\s+(bằng\s*chứng|thông\s*tin)", re.IGNORECASE),
+    re.compile(
+        r"cannot\s+(determine|answer|verify)\s+(this\s+)?from\s+the\s+(retrieved|supplied|provided)",
+        re.IGNORECASE,
+    ),
 )
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
 
-# Matches:
-#   [mingpt/trainer.py:L61-L109]
-#   [mingpt/trainer.py:L61–109]
-#   [mingpt/trainer.py:61-109]
-#   [mingpt/trainer.py:L61]
-#   [demo.ipynb#cell6:L1-L6]
-#   [demo.ipynb (cell 6):L1-L6]
+# Matches canonical and common citation formats:
+#   [pkg/module.py:L61-L109]
+#   [pkg/module.py:L61–109]
+#   [pkg/module.py:61-109]
+#   [pkg/module.py:L61]
+#   [notebook.ipynb#cell6:L1-L6]
+#   [notebook.ipynb (cell 6):L1-L6]
 _CITATION_RE = re.compile(
     r"\[(?P<file>[A-Za-z0-9_.\-/\\]+\.(?:py|ipynb))"
     r"(?:(?:#cell|\s*\(cell\s+)(?P<cell>\d+)\)?)?"
@@ -151,16 +136,32 @@ _CITATION_RE = re.compile(
 
 
 def strip_thinking_blocks(text: str) -> str:
-    """Remove Qwen3 `<think>...</think>` reasoning blocks from final user-facing text."""
+    """Remove `<think>...</think>` reasoning blocks from final user-facing text."""
     return _THINK_BLOCK_RE.sub("", text).strip()
 
 
-def _is_explicitly_out_of_scope(question: str) -> bool:
-    """Return True if the question clearly targets an unsupported non-repo domain."""
-    if _CODE_DOMAIN_HINT_RE.search(question):
-        # Allow if the question also mentions explicit code/repo concepts unless clearly foreign tech
-        return any(p.search(question) for p in _OUT_OF_SCOPE_PATTERNS[2:])
-    return any(p.search(question) for p in _OUT_OF_SCOPE_PATTERNS)
+def _looks_like_explicit_code_symbol(symbol: str, question: str) -> bool:
+    """Return True if *symbol* is explicitly formatted as a code identifier or file path."""
+    if not symbol:
+        return False
+    if f"`{symbol}`" in question:
+        return True
+    return ("." in symbol) or ("/" in symbol) or ("_" in symbol)
+
+
+def _symbol_appears_in_evidence(symbol: str, evidence: Sequence[EvidenceChunk]) -> bool:
+    """Return True if *symbol* (or its dotted leaf) appears in retrieved evidence text/paths."""
+    sym_low = symbol.strip().lower()
+    if not sym_low:
+        return False
+    leaf = sym_low.rsplit(".", 1)[-1]
+    for ev in evidence:
+        if sym_low in ev.file_path.replace("\\", "/").lower():
+            return True
+        content_low = ev.content.lower()
+        if sym_low in content_low or (len(leaf) >= 3 and re.search(rf"\b{re.escape(leaf)}\b", content_low)):
+            return True
+    return False
 
 
 def _find_symbol_matches_in_graph(
@@ -184,7 +185,7 @@ def _find_symbol_matches_in_graph(
 
 
 # ---------------------------------------------------------------------------
-# Abstention Gate
+# Fair Pre-Generation Abstention Gate
 # ---------------------------------------------------------------------------
 
 
@@ -197,6 +198,10 @@ def evaluate_abstention_gate(
 ) -> tuple[AnswerCategory, str]:
     """
     Decide whether the system should answer or abstain before calling the LLM.
+
+    Applies the exact same vector-seed similarity threshold across ALL vector-backed
+    strategies (`B1`, `B2`, `B3`, `B4`, `P1`) without exempting graph-expanded results,
+    and relies purely on retrieval/graph evidence rather than hardcoded OOD keyword lists.
 
     Returns:
         `(AnswerCategory, reason)` where `reason` is empty when `ANSWERED`.
@@ -212,14 +217,7 @@ def evaluate_abstention_gate(
         else []
     )
 
-    # 1. Explicit out-of-scope domain (unrelated trivia or unsupported language/stack)
-    if _is_explicitly_out_of_scope(question) and not symbol_matches:
-        return (
-            AnswerCategory.OUT_OF_SCOPE,
-            "The question appears unrelated to the indexed Python/notebook repository.",
-        )
-
-    # 2. Empty evidence
+    # 1. Empty evidence
     if len(evidence) < cfg.min_evidence_chunks:
         if target_symbol and graph is not None and not symbol_matches:
             return (
@@ -236,11 +234,15 @@ def evaluate_abstention_gate(
             "No usable code evidence was retrieved for this question.",
         )
 
-    max_vec = max((ev.vector_score for ev in evidence), default=0.0)
-    has_graph_expansion = any(ev.hop_distance > 0 for ev in evidence)
-    uses_vector_scores = retrieval_result.strategy.upper() != "B0"
+    uses_vector_scores = retrieval_result.strategy.upper() not in _GRAPH_ONLY_STRATEGIES
+    # Measure vector similarity strictly on hop-0 seed chunks so B1/B2/B3/B4/P1 are judged fairly
+    seed_vec_scores = [ev.vector_score for ev in evidence if ev.hop_distance == 0]
+    max_seed_vec = max(
+        seed_vec_scores if seed_vec_scores else [ev.vector_score for ev in evidence],
+        default=0.0,
+    )
 
-    # 3. Ambiguous short symbol with no vector disambiguation (e.g. bare `forward` in B0)
+    # 2. Ambiguous short symbol with no vector disambiguation (graph-only ablation)
     if (
         target_symbol
         and "." not in target_symbol
@@ -258,42 +260,41 @@ def evaluate_abstention_gate(
             f"e.g. {', '.join(sample_names)}). Please specify a qualified name or file path.",
         )
 
-    # 4. Named symbol does not exist in indexed repository AND semantic match is weak
+    # 3. Explicitly named code identifier missing from both KnowledgeGraph and retrieved chunks
     if (
         target_symbol
         and graph is not None
         and not symbol_matches
-        and uses_vector_scores
-        and max_vec < cfg.min_vector_similarity
+        and _looks_like_explicit_code_symbol(target_symbol, question)
+        and not _symbol_appears_in_evidence(target_symbol, evidence)
     ):
         return (
             AnswerCategory.INSUFFICIENT_EVIDENCE,
-            f"Symbol `{target_symbol}` was not found in the indexed repository and "
-            f"retrieval similarity is low (max={max_vec:.3f} < {cfg.min_vector_similarity:.2f}).",
+            f"Symbol `{target_symbol}` was not found in the indexed repository or retrieved code evidence.",
         )
 
-    # 5. Evidence similarity gate for vector-backed strategies
-    if uses_vector_scores and not symbol_matches and not has_graph_expansion:
-        if max_vec < cfg.out_of_scope_vector_threshold and not _CODE_DOMAIN_HINT_RE.search(
+    # 4. Uniform vector-seed similarity gate across ALL vector-backed strategies (B1-B4, P1)
+    if uses_vector_scores and not symbol_matches:
+        if max_seed_vec < cfg.out_of_scope_vector_threshold and not _CODE_DOMAIN_HINT_RE.search(
             question
         ):
             return (
                 AnswerCategory.OUT_OF_SCOPE,
-                f"Retrieved similarity is very low (max={max_vec:.3f} < "
+                f"Retrieved seed similarity is very low (max={max_seed_vec:.3f} < "
                 f"{cfg.out_of_scope_vector_threshold:.2f}) and no repository symbols matched.",
             )
-        if max_vec < cfg.min_vector_similarity:
+        if max_seed_vec < cfg.min_vector_similarity:
             return (
                 AnswerCategory.INSUFFICIENT_EVIDENCE,
                 f"Retrieved evidence similarity is below the grounding threshold "
-                f"(max={max_vec:.3f} < {cfg.min_vector_similarity:.2f}).",
+                f"(max={max_seed_vec:.3f} < {cfg.min_vector_similarity:.2f}).",
             )
 
     return AnswerCategory.ANSWERED, ""
 
 
 # ---------------------------------------------------------------------------
-# Citation extraction & validation
+# Citation extraction & strict validation
 # ---------------------------------------------------------------------------
 
 
@@ -318,20 +319,27 @@ def extract_citations(text: str) -> list[CitationRecord]:
     return records
 
 
-def _collect_repo_file_bounds(
+def _collect_repo_bounds(
     evidence: Sequence[EvidenceChunk],
     graph: KnowledgeGraph | None,
-) -> dict[str, int]:
-    """Return `{normalized_file_path: max_known_line}` across the indexed repo snapshot."""
-    bounds: dict[str, int] = {}
+) -> tuple[dict[str, int], dict[tuple[str, int], int]]:
+    """Return `({file_path: max_line}, {(nb_path, cell_index): max_line})` across the repo."""
+    file_bounds: dict[str, int] = {}
+    cell_bounds: dict[tuple[str, int], int] = {}
     if graph is not None:
         for ent in graph.entities.values():
             fp = ent.file_path.replace("\\", "/")
-            bounds[fp] = max(bounds.get(fp, 0), ent.line_end)
+            file_bounds[fp] = max(file_bounds.get(fp, 0), ent.line_end)
+            if ent.cell_index is not None:
+                key = (fp, ent.cell_index)
+                cell_bounds[key] = max(cell_bounds.get(key, 0), ent.line_end)
     for ev in evidence:
         fp = ev.file_path.replace("\\", "/")
-        bounds[fp] = max(bounds.get(fp, 0), ev.end_line)
-    return bounds
+        file_bounds[fp] = max(file_bounds.get(fp, 0), ev.end_line)
+        if ev.cell_index is not None:
+            key = (fp, ev.cell_index)
+            cell_bounds[key] = max(cell_bounds.get(key, 0), ev.end_line)
+    return file_bounds, cell_bounds
 
 
 def _paths_match(cited_path: str, known_path: str) -> bool:
@@ -341,20 +349,45 @@ def _paths_match(cited_path: str, known_path: str) -> bool:
     return c == k or k.endswith(f"/{c}")
 
 
+def _union_covered_lines(
+    start_line: int, end_line: int, spans: Sequence[EvidenceChunk]
+) -> int:
+    """Return number of lines in `[start_line, end_line]` covered by the union of *spans*."""
+    intervals: list[tuple[int, int]] = []
+    for ev in spans:
+        lo = max(start_line, ev.start_line)
+        hi = min(end_line, ev.end_line)
+        if lo <= hi:
+            intervals.append((lo, hi))
+    if not intervals:
+        return 0
+    intervals.sort()
+    merged: list[tuple[int, int]] = [intervals[0]]
+    for lo, hi in intervals[1:]:
+        prev_lo, prev_hi = merged[-1]
+        if lo <= prev_hi + 1:
+            merged[-1] = (prev_lo, max(prev_hi, hi))
+        else:
+            merged.append((lo, hi))
+    return sum(hi - lo + 1 for lo, hi in merged)
+
+
 def validate_citations(
     answer_text: str,
     evidence: Sequence[EvidenceChunk],
     *,
     graph: KnowledgeGraph | None = None,
+    min_span_coverage: float = 0.5,
 ) -> CitationValidationReport:
     """
     Validate every citation in *answer_text* against the indexed repo and retrieved evidence.
 
-    Checks (SKILL.md §10.3):
+    Checks:
     1. Cited file exists in the indexed repository snapshot.
-    2. Line range is valid (`1 <= start_line <= end_line`) and within known file bounds.
-    3. Cited range overlaps at least one retrieved `EvidenceChunk`.
-    4. Notebook citations preserve and match `cell_index`.
+    2. Line range is valid (`1 <= start_line <= end_line`) and `end_line` is within known bounds.
+    3. Notebook citations preserve and match `cell_index` (including cell line bounds).
+    4. Cited span overlaps retrieved evidence AND at least `min_span_coverage` (default 50%)
+       of cited lines lie inside retrieved evidence (rejecting wildly inflated spans).
     """
     citations = extract_citations(answer_text)
     if not citations:
@@ -362,7 +395,7 @@ def validate_citations(
             citations=[], valid_count=0, invalid_count=0, validity_rate=0.0
         )
 
-    repo_bounds = _collect_repo_file_bounds(evidence, graph)
+    repo_bounds, cell_bounds = _collect_repo_bounds(evidence, graph)
 
     valid_count = 0
     for rec in citations:
@@ -379,7 +412,7 @@ def validate_citations(
             rec.reason = "invalid_line_range"
             continue
 
-        # 3. Overlap with retrieved evidence (including cell_index for notebooks)
+        # 3. File / cell presence in retrieved evidence
         file_evidence = [ev for ev in evidence if _paths_match(rec.file_path, ev.file_path)]
         if not file_evidence:
             rec.valid = False
@@ -394,9 +427,25 @@ def validate_citations(
                 rec.reason = "cell_index_mismatch"
                 continue
             candidates = cell_evidence
+            max_line = max(
+                (
+                    cell_bounds[(fp, rec.cell_index)]
+                    for fp in matched_repo_files
+                    if rec.cell_index is not None and (fp, rec.cell_index) in cell_bounds
+                ),
+                default=0,
+            )
         else:
             candidates = file_evidence
+            max_line = max(repo_bounds[fp] for fp in matched_repo_files)
 
+        # 4. Reject out-of-bounds end_line against known file/cell bounds
+        if max_line > 0 and rec.end_line > max_line:
+            rec.valid = False
+            rec.reason = "line_out_of_bounds"
+            continue
+
+        # 5. Overlap and span-coverage check against retrieved evidence
         overlapping = [
             ev
             for ev in candidates
@@ -407,13 +456,12 @@ def validate_citations(
             rec.reason = "no_evidence_overlap"
             continue
 
-        # 4. Reject grossly out-of-bounds end_line when repo bounds are known (non-notebook)
-        if not is_notebook:
-            max_line = max(repo_bounds[fp] for fp in matched_repo_files)
-            if max_line > 0 and rec.start_line > max_line:
-                rec.valid = False
-                rec.reason = "line_out_of_bounds"
-                continue
+        cited_len = rec.end_line - rec.start_line + 1
+        covered = _union_covered_lines(rec.start_line, rec.end_line, overlapping)
+        if covered / cited_len < min_span_coverage:
+            rec.valid = False
+            rec.reason = "span_exceeds_evidence"
+            continue
 
         rec.valid = True
         rec.reason = "ok"
@@ -462,7 +510,10 @@ def _format_abstention_message(
         cite = format_citation(
             top.file_path, top.start_line, top.end_line, cell_index=top.cell_index
         )
-        msg += f" Closest retrieved span was {cite} (score={top.score:.3f}), which is not sufficient to confirm an answer."
+        msg += (
+            f" Closest retrieved span was {cite} (score={top.score:.3f}), "
+            "which is not sufficient to confirm an answer."
+        )
     return msg
 
 
@@ -473,12 +524,12 @@ def _format_abstention_message(
 
 class AnswerGenerator:
     """
-    End-to-end grounded answer generator shared across B0, B1, B2, and P1.
+    End-to-end grounded answer generator shared across B1, B2, B3, B4, P1, and ablations.
 
     Pipeline:
     1. Run `evaluate_abstention_gate` before calling the LLM.
     2. Build standardized evidence-only prompt (`build_generation_prompt`).
-    3. Call local Ollama (`LLMClient` with `qwen3:4b`).
+    3. Call the configured local LLM (`LLMClient`).
     4. Strip `<think>` blocks, detect model-level refusal, and validate all citations.
     """
 

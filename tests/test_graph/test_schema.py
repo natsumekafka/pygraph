@@ -111,3 +111,74 @@ def test_repr(graph, sample_entities):
     graph.add_entities(sample_entities)
     r = repr(graph)
     assert "KnowledgeGraph" in r
+
+
+def test_bfs_excludes_external_stubs_from_max_nodes_and_multihop_bridging(graph):
+    """External/unresolved nodes like `len` must NEVER consume `max_nodes` or bridge hops."""
+    e_a = Entity(id="mod::A", name="A", entity_type=EntityType.FUNCTION, file_path="a.py")
+    e_b = Entity(id="mod::B", name="B", entity_type=EntityType.FUNCTION, file_path="a.py")
+    e_c = Entity(id="mod::C", name="C", entity_type=EntityType.FUNCTION, file_path="b.py")
+    graph.add_entities([e_a, e_b, e_c])
+
+    # A calls 5 external builtins AND calls internal B
+    for ext in ("len", "print", "range", "isinstance", "str"):
+        graph.add_relation(
+            Relation("mod::A", ext, RelationType.CALLS, ResolutionStatus.UNRESOLVED)
+        )
+    # C ALSO calls external `len` — 2-hop BFS from A must NOT bridge A -> len <- C!
+    graph.add_relation(
+        Relation("mod::C", "len", RelationType.CALLS, ResolutionStatus.UNRESOLVED)
+    )
+    graph.add_relation(
+        Relation("mod::A", "mod::B", RelationType.CALLS, ResolutionStatus.RESOLVED)
+    )
+
+    distances, edges = graph.bfs_traverse(
+        ["mod::A"],
+        max_hops=2,
+        relation_types=[RelationType.CALLS],
+        direction="both",
+        resolved_only=False,
+        max_nodes=2,  # Tight cap: only A and internal B should fit!
+    )
+
+    assert distances == {"mod::A": 0, "mod::B": 1}
+    assert "len" not in distances
+    assert "mod::C" not in distances
+    # 1-hop unresolved edges from A are still preserved as caveat metadata
+    assert any(e["target_id"] == "len" and e["resolution_status"] == "unresolved" for e in edges)
+
+
+def test_bfs_step_plan_multi_hop_and_rel_set(graph):
+    """Test 2-hop typed traversal: Base <-INHERITS- Child -CONTAINS-> method."""
+    base = Entity(id="r::base", name="Base", entity_type=EntityType.CLASS, file_path="a.py")
+    child = Entity(id="r::child", name="Child", entity_type=EntityType.CLASS, file_path="b.py")
+    meth = Entity(id="r::child::run", name="run", entity_type=EntityType.METHOD, file_path="b.py")
+    other = Entity(id="r::other", name="other", entity_type=EntityType.FUNCTION, file_path="b.py")
+    graph.add_entities([base, child, meth, other])
+
+    graph.add_relation(Relation("r::child", "r::base", RelationType.INHERITS, ResolutionStatus.RESOLVED))
+    graph.add_relation(Relation("r::child", "r::child::run", RelationType.CONTAINS, ResolutionStatus.RESOLVED))
+    graph.add_relation(Relation("r::child", "r::other", RelationType.CALLS, ResolutionStatus.RESOLVED))
+
+    distances, _ = graph.bfs_traverse(
+        ["r::base"],
+        step_plan=[(RelationType.INHERITS, "in"), (RelationType.CONTAINS, "out")],
+        resolved_only=True,
+    )
+    assert distances == {"r::base": 0, "r::child": 1, "r::child::run": 2}
+    assert "r::other" not in distances
+
+
+def test_get_entity_by_name_o1_index_updates_cleanly(graph):
+    e1 = Entity(
+        id="r::a.py::Foo::bar",
+        name="bar",
+        qualified_name="Foo.bar",
+        entity_type=EntityType.METHOD,
+        file_path="a.py",
+    )
+    graph.add_entity(e1)
+    assert [e.id for e in graph.get_entity_by_name("Foo.bar")] == ["r::a.py::Foo::bar"]
+    assert [e.id for e in graph.get_entity_by_name("bar")] == ["r::a.py::Foo::bar"]
+    assert [e.id for e in graph.get_entity_by_name("r::a.py::Foo::bar")] == ["r::a.py::Foo::bar"]

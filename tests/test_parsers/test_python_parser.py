@@ -210,7 +210,7 @@ def test_oversized_symbol_splits_into_bounded_subchunks():
         assert c.entity_ids == ["test_repo::big.py::big_func"]
 
 
-def test_module_exec_chunk_emitted_for_top_level_script_only():
+def test_module_header_and_exec_chunks_emitted_with_exact_lines():
     parser = PythonParser(repo_name="test_repo")
 
     script_code = (
@@ -224,15 +224,101 @@ def test_module_exec_chunk_emitted_for_top_level_script_only():
     )
     _, _, script_chunks = parser.parse_source(script_code, "scripts/train.py")
     mod_chunks = [c for c in script_chunks if c.entity_type == EntityType.MODULE]
-    assert len(mod_chunks) == 1
-    assert mod_chunks[0].entity_id == "test_repo::scripts/train.py"
-    assert "trainer.run()" in mod_chunks[0].content
-    assert "def helper" not in mod_chunks[0].content
+    assert len(mod_chunks) == 2
 
-    # Import/constant-only file should NOT emit a module chunk
+    header = next(c for c in mod_chunks if c.metadata.get("chunk_kind") == "module_header")
+    assert header.id == "chunk::test_repo::scripts/train.py::header"
+    assert header.line_start == 1
+    assert header.line_end == 2
+    assert "from pkg import Trainer" in header.content
+    assert "def helper" not in header.content
+
+    main = next(c for c in mod_chunks if c.metadata.get("chunk_kind") == "module_main")
+    assert main.id == "chunk::test_repo::scripts/train.py::main"
+    assert main.line_start == 7
+    assert main.line_end == 9
+    assert "trainer.run()" in main.content
+    assert "def helper" not in main.content
+
+    # Library / __init__.py with imports now emits a header chunk containing real import lines
     init_code = '"""Pkg init."""\nfrom .a import Foo\n__all__ = ["Foo"]\n'
     _, _, init_chunks = parser.parse_source(init_code, "pkg/__init__.py")
-    assert [c for c in init_chunks if c.entity_type == EntityType.MODULE] == []
+    init_mod = [c for c in init_chunks if c.entity_type == EntityType.MODULE]
+    assert len(init_mod) == 1
+    assert init_mod[0].metadata.get("chunk_kind") == "module_header"
+    assert init_mod[0].line_start == 1
+    assert init_mod[0].line_end == 2
+    assert "from .a import Foo" in init_mod[0].content
+
+    # Truly empty __init__.py emits 0 module chunks
+    _, _, empty_chunks = parser.parse_source("", "pkg/empty.py")
+    assert empty_chunks == []
+
+
+def test_disjoint_module_exec_blocks_preserve_exact_line_numbers():
+    parser = PythonParser(repo_name="test_repo")
+    code = (
+        "setup_a()\n"
+        "def middle():\n"
+        "    return 1\n"
+        'if __name__ == "__main__":\n'
+        "    setup_b()\n"
+    )
+    _, _, chunks = parser.parse_source(code, "run.py")
+    mains = [c for c in chunks if c.metadata.get("chunk_kind") == "module_main"]
+    assert len(mains) == 2
+    assert (mains[0].line_start, mains[0].line_end) == (1, 1)
+    assert mains[0].content == "setup_a()"
+    assert (mains[1].line_start, mains[1].line_end) == (4, 5)
+    assert "setup_b()" in mains[1].content
+
+
+def test_redefined_class_keeps_methods_under_disambiguated_parent():
+    """Methods inside a conditionally redefined class (`Foo#2`) must attach to `Foo#2`, not `Foo`."""
+    parser = PythonParser(repo_name="test_repo")
+    code = (
+        "if FLAG:\n"
+        "    class Foo:\n"
+        "        def m1(self):\n"
+        "            return 1\n"
+        "else:\n"
+        "    class Foo:\n"
+        "        def m2(self):\n"
+        "            return 2\n"
+    )
+    entities, relations, _ = parser.parse_source(code, "cond.py")
+    by_id = {e.id: e for e in entities}
+
+    assert "test_repo::cond.py::Foo" in by_id
+    assert "test_repo::cond.py::Foo#2" in by_id
+    assert "test_repo::cond.py::Foo::m1" in by_id
+    assert "test_repo::cond.py::Foo#2::m2" in by_id
+
+    m2 = by_id["test_repo::cond.py::Foo#2::m2"]
+    assert m2.parent_class == "test_repo::cond.py::Foo#2"
+    assert m2.qualified_name == "Foo.m2"
+
+    contains_pairs = {
+        (r.source_id, r.target_id)
+        for r in relations
+        if r.relation_type == RelationType.CONTAINS
+    }
+    assert ("test_repo::cond.py::Foo#2", "test_repo::cond.py::Foo#2::m2") in contains_pairs
+    assert ("test_repo::cond.py::Foo", "test_repo::cond.py::Foo#2::m2") not in contains_pairs
+
+
+def test_local_import_records_enclosing_scope_metadata():
+    parser = PythonParser(repo_name="test_repo")
+    code = (
+        "def loader():\n"
+        "    from pkg.sub import helper\n"
+        "    return helper()\n"
+    )
+    _, relations, _ = parser.parse_source(code, "lazy.py")
+    imp = next(r for r in relations if r.relation_type == RelationType.IMPORTS)
+    assert imp.source_id == "test_repo::lazy.py"
+    assert imp.metadata["is_local_import"] is True
+    assert imp.metadata["enclosing_scope"] == "test_repo::lazy.py::loader"
 
 
 def test_conditional_redefinition_produces_unique_entity_and_chunk_ids():

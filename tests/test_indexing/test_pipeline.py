@@ -179,7 +179,7 @@ def test_chunk_metadata_preserves_provenance():
 
 
 # ---------------------------------------------------------------------------
-# Phase 2 Integration & Regression Tests: Idempotency, Changed/Deleted Files, Recovery
+# Integration & Regression Tests: Idempotency, Changed/Deleted Files, Recovery
 # ---------------------------------------------------------------------------
 
 
@@ -328,7 +328,7 @@ def test_failed_embedding_or_upsert_does_not_mark_files_indexed(tmp_path: Path):
 
 def test_pipeline_reembeds_when_chromadb_missing_vectors(tmp_path: Path):
     """
-    If SQLite already contains chunks/hashes (e.g., populated by B0 search or a
+    If SQLite already contains chunks/hashes (e.g., populated by an earlier pass or a
     previous desync) while ChromaDB is empty, IndexingPipeline must detect the
     missing vectors and embed all of them instead of skipping.
     """
@@ -360,3 +360,30 @@ def test_pipeline_reembeds_when_chromadb_missing_vectors(tmp_path: Path):
     assert res.chunks_indexed == 2
     assert res.chunks_skipped == 0
     assert set(fake_vec.vectors.keys()) == {c.id for c in chunks}
+
+
+def test_pipeline_purges_orphan_vectors_in_chromadb(tmp_path: Path):
+    """Orphaned vector IDs present in ChromaDB but absent from current chunks must be purged."""
+    db_path = str(tmp_path / "meta.db")
+    cfg = MagicMock()
+    cfg.index.sqlite_path = db_path
+    cfg.index.chroma_path = str(tmp_path / "chroma")
+
+    c_curr = _make_chunk("fn_a", "def fn_a(): return 1", file_path="pkg/a.py")
+    graph = _make_graph_for_chunks([c_curr])
+
+    fake_vec = _FakeVectorStore()
+    fake_vec.vectors["chunk::orphan_legacy_id"] = ([0.1, 0.2, 0.3, 0.4], {}, "old")
+    fake_embedder = _FakeEmbedder()
+
+    with (
+        patch("pygraph.indexing.pipeline.get_settings", return_value=cfg),
+        patch("pygraph.indexing.pipeline.VectorStore", return_value=fake_vec),
+    ):
+        pipeline = IndexingPipeline(embedder=fake_embedder)  # type: ignore[arg-type]
+        res = _drive_coro(pipeline.run(graph, [c_curr], repo_name="test_repo"))
+
+    assert not res.errors
+    assert res.chunks_deleted == 1
+    assert "chunk::orphan_legacy_id" not in fake_vec.vectors
+    assert set(fake_vec.vectors.keys()) == {c_curr.id}

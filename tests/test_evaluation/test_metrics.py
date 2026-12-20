@@ -1,19 +1,18 @@
-"""Unit tests for Phase 6 evaluation metrics and dataset schema."""
+"""Unit tests for evaluation metrics and benchmark dataset schema."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
-from evaluation.metrics import (
+from pygraph.evaluation.metrics import (
     BenchmarkQuestion,
     GoldEvidenceSpan,
     RetrievedSpan,
     aggregate_strategy_records,
     compute_abstention_metrics,
     compute_retrieval_metrics,
+    paired_significance_test,
     span_matches_gold,
 )
+from pygraph.evaluation.runner import load_experiment_config
 
 
 def test_span_matching_handles_windows_paths_and_notebook_cells():
@@ -83,22 +82,46 @@ def test_abstention_metrics_precision_recall_f1():
     assert m["abstention_f1"] == 0.5
 
 
-def test_mingpt_benchmark_dataset_valid_and_split_ratio():
-    ds_path = Path("evaluation/datasets/mingpt_benchmark.json")
-    raw = json.loads(ds_path.read_text(encoding="utf-8"))
-    questions = [BenchmarkQuestion.from_dict(item) for item in raw["questions"]]
-    assert len(questions) == 30
-    ids = [q.id for q in questions]
-    assert len(ids) == len(set(ids))
-    dev_count = sum(1 for q in questions if q.split == "dev")
-    test_count = sum(1 for q in questions if q.split == "test")
-    assert dev_count == 18
-    assert test_count == 12
-    for q in questions:
-        if q.answerable:
-            assert len(q.evidence) >= 1
-        else:
-            assert q.expected_abstention in ("OUT_OF_SCOPE", "INSUFFICIENT_EVIDENCE")
+def test_benchmark_question_from_dict_parses_answerable_and_unanswerable():
+    raw_items = [
+        {
+            "id": "q_ans_01",
+            "repository": "minGPT",
+            "split": "dev",
+            "question": "Where is Trainer.run called?",
+            "language": "en",
+            "query_type": "CALLED_BY",
+            "expected_answer": "Called in demo.ipynb#cell6.",
+            "relevant_files": [r"demo.ipynb"],
+            "relevant_symbols": ["Trainer.run"],
+            "evidence": [
+                {"file": r"demo.ipynb", "start_line": 1, "end_line": 6, "cell_index": 6}
+            ],
+            "is_in_domain": True,
+            "answerable": True,
+        },
+        {
+            "id": "q_ood_01",
+            "repository": "minGPT",
+            "split": "test",
+            "question": "Unanswerable out-of-domain question?",
+            "language": "en",
+            "query_type": "OUT_OF_DOMAIN",
+            "expected_answer": "Abstain.",
+            "relevant_files": [],
+            "relevant_symbols": [],
+            "evidence": [],
+            "is_in_domain": False,
+            "answerable": False,
+            "expected_abstention": "OUT_OF_SCOPE",
+        },
+    ]
+    questions = [BenchmarkQuestion.from_dict(item) for item in raw_items]
+    assert len(questions) == 2
+    assert questions[0].answerable is True
+    assert questions[0].evidence[0].cell_index == 6
+    assert questions[1].answerable is False
+    assert questions[1].expected_abstention == "OUT_OF_SCOPE"
 
 
 def test_aggregate_strategy_records_groups_by_query_type():
@@ -128,3 +151,70 @@ def test_aggregate_strategy_records_groups_by_query_type():
     assert agg["retrieval"]["recall@5"] == 1.0
     assert "CALLED_BY" in agg["by_query_type"]
     assert agg["by_query_type"]["CALLED_BY"]["count"] == 1
+
+
+def test_span_matches_gold_blocks_enclosing_class_from_eating_small_methods():
+    """A 100-line Class chunk must NOT automatically satisfy small Method gold spans inside it."""
+    small_method_gold = GoldEvidenceSpan(file="mingpt/trainer.py", start_line=51, end_line=55)
+    whole_class_chunk = RetrievedSpan(
+        chunk_id="c_cls",
+        entity_id="minGPT::mingpt/trainer.py::Trainer",
+        file_path="mingpt/trainer.py",
+        start_line=11,
+        end_line=109,
+    )
+    exact_method_chunk = RetrievedSpan(
+        chunk_id="c_meth",
+        entity_id="minGPT::mingpt/trainer.py::Trainer::add_callback",
+        file_path="mingpt/trainer.py",
+        start_line=51,
+        end_line=55,
+    )
+    assert not span_matches_gold(whole_class_chunk, small_method_gold)
+    assert span_matches_gold(exact_method_chunk, small_method_gold)
+
+
+def test_precision_at_5_fixed_denominator_and_ndcg_achieves_one():
+    gold = [
+        GoldEvidenceSpan(file="a.py", start_line=1, end_line=10),
+        GoldEvidenceSpan(file="b.py", start_line=1, end_line=10),
+    ]
+    # Only 1 chunk retrieved and it's relevant -> Precision@5 = 1/5 = 0.2 (not inflated to 1.0)
+    m_one = compute_retrieval_metrics(
+        [RetrievedSpan("c1", "e1", "a.py", 1, 10)],
+        gold,
+    )
+    assert m_one["precision@5"] == 0.2
+    assert m_one["recall@5"] == 0.5
+
+    # Optimal ranking of both gold spans -> nDCG@5 must equal exactly 1.0
+    m_opt = compute_retrieval_metrics(
+        [
+            RetrievedSpan("c1", "e1", "a.py", 1, 10),
+            RetrievedSpan("c2", "e2", "b.py", 1, 10),
+        ],
+        gold,
+    )
+    assert m_opt["recall@5"] == 1.0
+    assert m_opt["mrr"] == 1.0
+    assert m_opt["ndcg@5"] == 1.0
+
+
+def test_paired_significance_test_detects_clear_improvement_and_null_tie():
+    base = [0.2, 0.3, 0.2, 0.4, 0.1, 0.3, 0.2, 0.3, 0.1, 0.2]
+    prop = [0.9, 1.0, 0.8, 1.0, 0.9, 0.9, 1.0, 0.8, 0.9, 1.0]
+    sig = paired_significance_test(base, prop, seed=42)
+    assert sig["mean_diff"] > 0.5
+    assert sig["ci95_low"] > 0.0
+    assert sig["p_value"] < 0.01
+
+    tie = paired_significance_test(base, base, seed=42)
+    assert tie["mean_diff"] == 0.0
+    assert tie["p_value"] == 1.0
+
+
+def test_load_experiment_yaml_config():
+    cfg = load_experiment_config("experiments/configs/baseline_experiment.yaml")
+    assert cfg["retrieval"]["strategies"] == ["B1", "B2", "B3", "B4", "P1"]
+    assert cfg["retrieval"]["context_token_budget"] == 4500
+    assert cfg["generation"]["num_ctx"] == 8192

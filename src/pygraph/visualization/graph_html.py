@@ -1,33 +1,23 @@
-"""
-Visualize the KnowledgeGraph as an interactive HTML file using pyvis.
-
-Usage:
-    uv run python scripts/visualize_graph.py [repo_name] [--no-physics] [--include-external]
-
-Examples:
-    uv run python scripts/visualize_graph.py minGPT
-    uv run python scripts/visualize_graph.py litgpt
-    uv run python scripts/visualize_graph.py litgpt --no-physics
-    uv run python scripts/visualize_graph.py dinov2 --no-physics
-
-Outputs:
-    visualize/graph_{repo_name}.html
-"""
+"""Interactive HTML visualization of a KnowledgeGraph using pyvis."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import math
-import pickle
-import sys
+from collections import defaultdict
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "src"))
-
-from pygraph.graph.builder import GraphBuilder  # noqa: E402
-from pygraph.models import EntityType, RelationType, ResolutionStatus  # noqa: E402
+from pygraph.config import get_settings
+from pygraph.graph.builder import GraphBuilder
+from pygraph.graph.schema import KnowledgeGraph
+from pygraph.graph.storage import (
+    CacheSchemaMismatchError,
+    graph_cache_path,
+    load_graph_cache,
+    save_graph_cache,
+)
+from pygraph.models import CodeChunk, EntityType, RelationType, ResolutionStatus
 
 # Node colors by entity type
 ENTITY_COLORS = {
@@ -35,7 +25,6 @@ ENTITY_COLORS = {
     EntityType.CLASS.value: "#E67E22",
     EntityType.FUNCTION.value: "#2ECC71",
     EntityType.METHOD.value: "#1ABC9C",
-    EntityType.VARIABLE.value: "#9B59B6",
     EntityType.NOTEBOOK.value: "#F1C40F",
     EntityType.CELL.value: "#BDC3C7",
 }
@@ -46,7 +35,6 @@ ENTITY_SIZES = {
     EntityType.CLASS.value: 26,
     EntityType.FUNCTION.value: 18,
     EntityType.METHOD.value: 15,
-    EntityType.VARIABLE.value: 10,
     EntityType.NOTEBOOK.value: 28,
     EntityType.CELL.value: 12,
 }
@@ -61,7 +49,6 @@ RELATION_COLORS = {
 
 
 def _color(hex_bg: str) -> dict:
-    """Return pyvis color dict."""
     return {
         "background": hex_bg,
         "border": hex_bg,
@@ -70,37 +57,30 @@ def _color(hex_bg: str) -> dict:
     }
 
 
-def load_or_build_graph(repo_name: str):
-    cache_file = _ROOT / "data" / "cache" / f"graph_{repo_name}.pkl"
+def load_or_build_graph(repo_name: str) -> tuple[KnowledgeGraph, list[CodeChunk]]:
+    """Load a cached KnowledgeGraph or build and cache it from ``repos/<repo_name>``."""
+    cache_file = graph_cache_path(repo_name)
     if cache_file.exists():
-        print(f"Loading cached graph from {cache_file}...")
-        with open(cache_file, "rb") as fh:
-            graph, chunks = pickle.load(fh)
-        print(f"  Entities : {len(graph.entities)}")
-        print(f"  Edges    : {graph.nx_graph.number_of_edges()}")
-        print(f"  Chunks   : {len(chunks)}")
-        return graph, chunks
+        try:
+            print(f"Loading cached graph from {cache_file}...")
+            graph, chunks = load_graph_cache(repo_name)
+            print(f"  Entities : {len(graph.entities)}")
+            print(f"  Edges    : {graph.nx_graph.number_of_edges()}")
+            print(f"  Chunks   : {len(chunks)}")
+            return graph, chunks
+        except CacheSchemaMismatchError as exc:
+            print(f"  Cache outdated ({exc}); rebuilding...")
 
-    repo_path = _ROOT / "repos" / repo_name
+    repo_path = get_settings().repos_dir / repo_name
     print(f"Building KnowledgeGraph from {repo_path}...")
     builder = GraphBuilder(repo_name=repo_name)
     graph, chunks = builder.build(repo_path)
-    cache_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(cache_file, "wb") as fh:
-        pickle.dump((graph, chunks), fh)
+    save_graph_cache(repo_name, graph, chunks)
     return graph, chunks
 
 
-def _compute_clustered_layout(graph) -> dict[str, tuple[float, float]]:
-    """
-    Fast, deterministic, zero-dependency 2D layout for large code graphs.
-
-    Groups entities by `file_path` (sorted by directory/package) and places each
-    file cluster on a well-spaced grid, with module at center and classes/functions/
-    methods arranged in concentric rings around it.
-    """
-    from collections import defaultdict
-
+def _compute_clustered_layout(graph: KnowledgeGraph) -> dict[str, tuple[float, float]]:
+    """Deterministic 2D layout grouping entities by file path in concentric rings."""
     by_file: dict[str, list] = defaultdict(list)
     for entity in graph.entities.values():
         by_file[entity.file_path].append(entity)
@@ -132,7 +112,6 @@ def _compute_clustered_layout(graph) -> dict[str, tuple[float, float]]:
         for m in modules:
             pos[m.id] = (cx, cy)
 
-        # Place classes/functions/methods in neat concentric rings around the module center
         ring_cap = 10
         for i, ent in enumerate(others):
             ring = i // ring_cap
@@ -145,22 +124,23 @@ def _compute_clustered_layout(graph) -> dict[str, tuple[float, float]]:
     return pos
 
 
-def visualize_html(
-    graph,
+def visualize_graph_html(
+    graph: KnowledgeGraph,
     repo_name: str,
     *,
     physics: bool = True,
     include_external: bool = True,
-) -> None:
+    output_dir: str | Path = Path("visualize"),
+) -> Path | None:
+    """Export an interactive HTML Knowledge Graph to ``<output_dir>/graph_<repo_name>.html``."""
     try:
         from pyvis.network import Network
     except ImportError:
         print("[!] pyvis not installed — run: uv add pyvis")
-        return
+        return None
 
     entity_ids = set(graph.entities.keys())
     is_large = len(entity_ids) > 300
-
     degree = dict(graph.nx_graph.degree())
 
     net = Network(
@@ -195,8 +175,6 @@ def visualize_html(
             )
         )
     elif is_large:
-        # Keep physics simulation enabled, but seed initial coordinates and tune
-        # Barnes-Hut stabilization + straight edges so large graphs converge cleanly.
         print(
             f"  Large graph ({len(entity_ids)} entities) — physics enabled "
             "(seeded layout, 200 stabilization iterations; pass --no-physics for instant static view)"
@@ -275,10 +253,8 @@ def visualize_html(
             )
         )
 
-    # Metadata dictionary passed to client-side JS inspector
     node_meta_js: dict[str, dict] = {}
 
-    # ── Entity nodes ──────────────────────────────────────────────────────────
     for eid, entity in graph.entities.items():
         etype = entity.entity_type.value
         bg = ENTITY_COLORS.get(etype, "#aaaaaa")
@@ -331,20 +307,17 @@ def visualize_html(
 
         net.add_node(eid, **node_kwargs)
 
-    # ── Edges + external stub nodes ───────────────────────────────────────────
     added_external: set[str] = set()
     resolved_count = 0
     unresolved_count = 0
     edge_records_js: list[dict] = []
 
-    # Place external stubs on a neat outer ring with physics disabled so super-hubs
-    # (torch, nn.Module, len, print, super) never collapse the internal repo layout
-    # into a single ball (even while external nodes are hidden).
     static_external = True
     ext_ring_radius = 950.0
     if precomputed_pos:
         max_r = max(math.hypot(x, y) for x, y in precomputed_pos.values())
         ext_ring_radius = max_r + 650.0
+
     ext_targets_ordered: list[str] = []
     if static_external and include_external:
         seen_ext: set[str] = set()
@@ -352,6 +325,7 @@ def visualize_html(
             if u in entity_ids and v not in entity_ids and v not in seen_ext:
                 seen_ext.add(v)
                 ext_targets_ordered.append(v)
+
     ext_pos_map: dict[str, tuple[float, float]] = {}
     if ext_targets_ordered:
         n_ext = len(ext_targets_ordered)
@@ -400,7 +374,7 @@ def visualize_html(
                 "size": 7,
                 "title": f"External / Unresolved: {raw_target} ({rstatus})",
                 "shape": "square",
-                "hidden": True,  # Hidden by default to keep internal repo graph clean!
+                "hidden": True,
                 "font": {"size": 9, "color": "#57606a", "face": "Arial"},
             }
             if v in ext_pos_map:
@@ -442,7 +416,6 @@ def visualize_html(
     )
     print(f"  Edges: {resolved_count} resolved internal + {unresolved_count} unresolved/external")
 
-    # ── UI Panels (Legend + Relation Filters + Search + Node Neighborhood Inspector)
     def dot(c: str) -> str:
         return f'<svg width=12 height=12 style="vertical-align:middle"><circle cx=6 cy=6 r=5 fill="{c}"/></svg>'
 
@@ -497,7 +470,7 @@ def visualize_html(
         + '<label style="margin:6px 0 2px;display:flex;align-items:center;gap:6px;cursor:pointer;color:#57606a">'
         '<input type="checkbox" id="flt_ext" onchange="applyFilters()"/> Show External / Unresolved</label>'
         '<div style="margin-top:8px;font-size:10px;color:#6e7781;line-height:1.5">'
-        "Click any node to inspect 1-hop incoming/outgoing edges (compare B0/B1/B2/P1)</div>"
+        "Click any node to inspect 1-hop incoming/outgoing edges</div>"
         "</div>"
         "</div>"
     )
@@ -511,7 +484,7 @@ def visualize_html(
         f'<button id="physBtn" onclick="togglePhysics()" title="Pause/Resume physics simulation" '
         'style="background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;'
         f'color:#1f2328;padding:5px 8px;cursor:pointer;font-size:12px">{phys_label}</button>'
-        '<input id="pgq" type="text" placeholder="Search: Trainer.run, GPT.forward, model.py…" '
+        '<input id="pgq" type="text" placeholder="Search symbol, method, or file…"'
         'style="background:#ffffff;border:1px solid #d0d7de;border-radius:6px;'
         'color:#1f2328;padding:5px 10px;font-size:13px;width:250px;outline:none"/>'
         '<button onclick="pgf(0)" style="background:#0969da;border:none;border-radius:6px;'
@@ -541,6 +514,9 @@ def visualize_html(
         f"var PG_EDGES = {json.dumps(edge_records_js)};"
         "var _matches = []; var _matchIdx = 0;"
         "var _legendCollapsed = false;"
+        "function escHtml(s){"
+        '  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#39;");'
+        "}"
         "function toggleLegend(){"
         "  _legendCollapsed = !_legendCollapsed;"
         '  var body = document.getElementById("legendBody");'
@@ -643,27 +619,28 @@ def visualize_html(
         '  var box = document.getElementById("pgInspector");'
         '  box.style.display = "block";'
         '  document.getElementById("inspTitle").textContent = m.label + " (" + m.type + ")";'
-        '  document.getElementById("inspMeta").innerHTML = "<b>ID:</b> " + m.id + "<br><b>File:</b> " + m.location;'
+        '  document.getElementById("inspMeta").innerHTML = "<b>ID:</b> " + escHtml(m.id) + "<br><b>File:</b> " + escHtml(m.location);'
         '  var showExt = document.getElementById("flt_ext").checked;'
         "  var outEdges = PG_EDGES.filter(function(e){ return e.from === nid && (showExt || !e.is_external); });"
         "  var inEdges  = PG_EDGES.filter(function(e){ return e.to === nid && (showExt || !e.is_external); });"
-        "  var html = '<div style=\"color:#58a6ff;font-weight:700;margin:4px 0\">Outgoing 1-hop (' + outEdges.length + ') — P1 Direction: out</div>';"
-        "  if(outEdges.length === 0){ html += '<div style=\"color:#6e7681\">None</div>'; }"
-        "  outEdges.forEach(function(e){"
-        "    var t = PG_NODES[e.to] ? PG_NODES[e.to].label : e.to;"
-        "    html += '<div style=\"margin:2px 0\">• <b>' + e.rtype.toUpperCase() + '</b> → '"
-        "      + '<a href=\"#\" onclick=\"focusNodeById(\\'' + e.to.replace(/\\\\/g,'\\\\\\\\') + '\\');return false;\" style=\"color:#3fb950;text-decoration:none\">' + t + '</a>'"
-        "      + ' <span style=\"color:#6e7681\">[' + e.rstatus + ']</span></div>';"
-        "  });"
-        "  html += '<div style=\"color:#f39c12;font-weight:700;margin:8px 0 4px\">Incoming 1-hop (' + inEdges.length + ') — P1 Direction: in</div>';"
-        "  if(inEdges.length === 0){ html += '<div style=\"color:#6e7681\">None</div>'; }"
-        "  inEdges.forEach(function(e){"
-        "    var s = PG_NODES[e.from] ? PG_NODES[e.from].label : e.from;"
-        "    html += '<div style=\"margin:2px 0\">• <b>' + e.rtype.toUpperCase() + '</b> ← '"
-        "      + '<a href=\"#\" onclick=\"focusNodeById(\\'' + e.from.replace(/\\\\/g,'\\\\\\\\') + '\\');return false;\" style=\"color:#58a6ff;text-decoration:none\">' + s + '</a>'"
-        "      + ' <span style=\"color:#6e7681\">[' + e.rstatus + ']</span></div>';"
-        "  });"
-        '  document.getElementById("inspBody").innerHTML = html;'
+        "  var body = document.getElementById('inspBody'); body.innerHTML = '';"
+        "  function addSection(title, color, edges, arrow, targetKey, linkColor){"
+        "    var h = document.createElement('div'); h.style.cssText = 'color:'+color+';font-weight:700;margin:6px 0 4px'; h.textContent = title; body.appendChild(h);"
+        "    if(edges.length === 0){ var none = document.createElement('div'); none.style.color='#6e7681'; none.textContent='None'; body.appendChild(none); return; }"
+        "    edges.forEach(function(e){"
+        "      var row = document.createElement('div'); row.style.margin = '2px 0';"
+        "      var tid = e[targetKey]; var lbl = PG_NODES[tid] ? PG_NODES[tid].label : tid;"
+        "      row.appendChild(document.createTextNode('• '));"
+        "      var b = document.createElement('b'); b.textContent = e.rtype.toUpperCase(); row.appendChild(b);"
+        "      row.appendChild(document.createTextNode(' ' + arrow + ' '));"
+        "      var a = document.createElement('a'); a.href='#'; a.style.cssText='color:'+linkColor+';text-decoration:none'; a.textContent = lbl;"
+        "      a.addEventListener('click', function(ev){ ev.preventDefault(); focusNodeById(tid); }); row.appendChild(a);"
+        "      var sp = document.createElement('span'); sp.style.color='#6e7681'; sp.textContent = ' [' + e.rstatus + ']'; row.appendChild(sp);"
+        "      body.appendChild(row);"
+        "    });"
+        "  }"
+        "  addSection('Outgoing 1-hop (' + outEdges.length + ') — Direction: out', '#58a6ff', outEdges, '→', 'to', '#3fb950');"
+        "  addSection('Incoming 1-hop (' + inEdges.length + ') — Direction: in', '#f39c12', inEdges, '←', 'from', '#58a6ff');"
         "}"
         "network.on('click', function(params){"
         "  if(params.nodes && params.nodes.length > 0){ renderInspector(params.nodes[0]); }"
@@ -710,50 +687,46 @@ def visualize_html(
         "<h1></h1>",
     ):
         html = html.replace(tag, "")
-    html = html.replace(
-        "<body>",
-        '<body style="background-color:#f6f8fa;margin:0">',
-    )
+    html = html.replace("<body>", '<body style="background-color:#f6f8fa;margin:0">')
     html = html.replace(
         "</body>",
         legend + "\n" + searchbar + "\n" + inspector + "\n" + script + "\n</body>",
     )
 
-    out_dir = _ROOT / "visualize"
+    out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     repo_html = out_dir / f"graph_{repo_name}.html"
     repo_html.write_text(html, encoding="utf-8")
     print(f"\nSaved: {repo_html}")
+    return repo_html
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Visualize a PyGraph KnowledgeGraph as interactive HTML."
+    )
     parser.add_argument(
         "repo_name",
-        nargs="?",
-        default="minGPT",
-        help="Repository name to visualize (default: minGPT)",
+        help="Repository name to visualize",
     )
     parser.add_argument(
-        "--no-physics",
-        action="store_true",
-        help="Disable physics simulation and export a fast static clustered layout",
+        "--physics",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable/disable Barnes-Hut physics simulation (default: --physics)",
     )
     parser.add_argument(
-        "--no-external",
-        action="store_true",
-        help="Omit external/unresolved stub nodes from the exported HTML",
+        "--include-external",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Include/exclude external/unresolved stub nodes (default: --include-external)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     graph, _ = load_or_build_graph(args.repo_name)
-    visualize_html(
+    visualize_graph_html(
         graph,
         args.repo_name,
-        physics=not args.no_physics,
-        include_external=not args.no_external,
+        physics=args.physics,
+        include_external=args.include_external,
     )
-
-
-if __name__ == "__main__":
-    main()

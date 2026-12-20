@@ -1,0 +1,52 @@
+# Controlled Experiment Configuration (B1-B4, P1, and P1 Ablations)
+# Fixed parameters for fair retrieval and grounded generation comparison.
+
+experiment:
+  name: relation_aware_graphrag_v1
+  seed: 42
+
+corpus:
+  repositories:
+    - name: dinov3
+      path: repos/dinov3
+      commit: 6876159
+      domain: Computer Vision (SSL)
+    - name: CogVideo
+      path: repos/CogVideo
+      commit: 7a1af71
+      domain: Video Diffusion
+    - name: alphafold3
+      path: repos/alphafold3
+      commit: b66c713
+      domain: Structural Biology (AI for Science)
+    - name: dspy
+      path: repos/dspy
+      commit: 7137cc4
+      domain: LLM Systems
+  include_extensions: [".py", ".ipynb"]
+  exclude_dirs: ["tests", "test"]
+  exclude_test_files: true
+
+chunking:
+  strategy: symbol_aware
+  chunk_max_lines: 200
+  chunk_overlap_lines: 20
+
+embedding:
+  model: "qwen3-embedding:0.6b"
+  batch_size: 8
+  dimensions: 1024
+
+retrieval:
+  strategies: ["B1", "B2", "B3", "B4", "P1"]
+  ablations: ["P1_no_vector", "P1_no_symbol_seed", "P1_no_relation", "P1_no_direction"]
+  vector_top_k: 10
+  graph_max_hops: 1
+  max_graph_nodes: 30
+  context_token_budget: 4500
+
+generation:
+  model: "qwen2.5-coder:3b"
+  temperature: 0.0
+  num_ctx: 8192
+  max_tokens: 2048

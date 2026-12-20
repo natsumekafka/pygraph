@@ -1,4 +1,4 @@
-"""Unit tests for Phase 5 — standardized prompt, abstention gate, citation validation, AnswerGenerator."""
+"""Unit tests for standardized prompt, abstention gate, citation validation, and AnswerGenerator."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _drive_coro(coro: Any) -> Any:
 
 
 class _FakeLLM:
-    def __init__(self, reply: str, model: str = "qwen3:4b") -> None:
+    def __init__(self, reply: str, model: str = "test-llm") -> None:
         self.reply = reply
         self.model = model
         self.calls: list[tuple[str, str]] = []
@@ -195,7 +195,7 @@ def test_abstention_gate_empty_evidence_with_missing_symbol():
         target_symbol="NonExistentClass.foo",
     )
     res = RetrievalResult(
-        strategy="B0",
+        strategy="P1_no_vector",
         question="What does NonExistentClass.foo call?",
         evidence=[],
         query_plan=plan,
@@ -222,7 +222,7 @@ def test_abstention_gate_low_vector_similarity_abstains():
     assert "0.290" in reason
 
 
-def test_abstention_gate_ambiguous_bare_symbol_in_b0():
+def test_abstention_gate_ambiguous_bare_symbol_in_p1_no_vector():
     g = KnowledgeGraph()
     for i in range(8):
         g.add_entity(
@@ -244,9 +244,16 @@ def test_abstention_gate_ambiguous_bare_symbol_in_b0():
         target_symbol="forward",
     )
     res = RetrievalResult(
-        strategy="B0",
+        strategy="P1_no_vector",
         question="What does forward call?",
-        evidence=[_make_evidence(file_path="mod_0.py", symbol="Cls0.forward", vector_score=0.0, strategy="B0")],
+        evidence=[
+            _make_evidence(
+                file_path="mod_0.py",
+                symbol="Cls0.forward",
+                vector_score=0.0,
+                strategy="P1_no_vector",
+            )
+        ],
         query_plan=plan,
     )
     cat, reason = evaluate_abstention_gate(
@@ -259,7 +266,7 @@ def test_abstention_gate_ambiguous_bare_symbol_in_b0():
     assert "forward" in reason
 
 
-def test_abstention_gate_allows_b0_valid_match_without_vector_scores():
+def test_abstention_gate_allows_p1_no_vector_valid_match_without_vector_scores():
     g = _make_sample_graph()
     plan = QueryPlan(
         intent=QueryIntent.CALLS_OUT,
@@ -268,9 +275,9 @@ def test_abstention_gate_allows_b0_valid_match_without_vector_scores():
         target_symbol="Trainer.run",
     )
     res = RetrievalResult(
-        strategy="B0",
+        strategy="P1_no_vector",
         question="What does Trainer.run call?",
-        evidence=[_make_evidence(vector_score=0.0, score=1.0, strategy="B0")],
+        evidence=[_make_evidence(vector_score=0.0, score=1.0, strategy="P1_no_vector")],
         query_plan=plan,
     )
     cat, reason = evaluate_abstention_gate(res.question, res, graph=g)
@@ -401,3 +408,70 @@ def test_answer_generator_detects_llm_refusal():
     ans = _drive_coro(gen.generate(res.question, res, graph=g, repo_name="minGPT"))
     assert ans.category == AnswerCategory.INSUFFICIENT_EVIDENCE
     assert ans.abstention_reason
+
+
+def test_abstention_gate_applies_fairly_to_graph_expanded_strategies():
+    """B3/B4/P1 with hop-1 neighbors must NOT bypass the vector-seed similarity gate."""
+    g = _make_sample_graph()
+    res = RetrievalResult(
+        strategy="B3",
+        question="What is the tallest mountain in Europe?",
+        evidence=[
+            _make_evidence(vector_score=0.20, score=0.20, hop_distance=0, strategy="B3"),
+            _make_evidence(
+                file_path="mingpt/model.py",
+                symbol="GPT.forward",
+                start_line=180,
+                end_line=220,
+                vector_score=0.0,
+                score=0.12,
+                hop_distance=1,
+                strategy="B3",
+            ),
+        ],
+    )
+    cat, reason = evaluate_abstention_gate(res.question, res, graph=g)
+    assert cat == AnswerCategory.OUT_OF_SCOPE
+    assert "0.200" in reason
+
+
+def test_abstention_gate_blocks_nonexistent_explicit_symbol_even_with_high_cosine():
+    """Explicit nonexistent code symbol (`NonExistentDecoder.decode`) must abstain."""
+    g = _make_sample_graph()
+    plan = QueryPlan(
+        intent=QueryIntent.CALLS_OUT,
+        relation_types=["calls"],
+        directions=["out"],
+        max_hops=1,
+        target_symbol="NonExistentDecoder.decode",
+        target_symbols=["NonExistentDecoder.decode"],
+    )
+    res = RetrievalResult(
+        strategy="P1",
+        question="What does NonExistentDecoder.decode call?",
+        evidence=[_make_evidence(vector_score=0.58, score=0.58)],
+        query_plan=plan,
+    )
+    cat, reason = evaluate_abstention_gate(res.question, res, graph=g)
+    assert cat == AnswerCategory.INSUFFICIENT_EVIDENCE
+    assert "NonExistentDecoder.decode" in reason
+
+
+def test_citation_validation_rejects_out_of_bounds_end_line_and_inflated_spans():
+    g = _make_sample_graph()
+    evidence = [
+        _make_evidence(file_path="mingpt/trainer.py", start_line=61, end_line=109),
+        _make_evidence(file_path="demo.ipynb", start_line=1, end_line=6, cell_index=6),
+    ]
+    text = (
+        "Out of bounds py [mingpt/trainer.py:L65-L99999]. "
+        "Out of bounds nb [demo.ipynb#cell6:L1-L500]. "
+        "Inflated span [mingpt/trainer.py:L1-L109]. "
+        "Valid span [mingpt/trainer.py:L61-L109]."
+    )
+    report = validate_citations(text, evidence, graph=g)
+    reasons = {c.raw_text: (c.valid, c.reason) for c in report.citations}
+    assert reasons["[mingpt/trainer.py:L65-L99999]"] == (False, "line_out_of_bounds")
+    assert reasons["[demo.ipynb#cell6:L1-L500]"] == (False, "line_out_of_bounds")
+    assert reasons["[mingpt/trainer.py:L1-L109]"] == (False, "span_exceeds_evidence")
+    assert reasons["[mingpt/trainer.py:L61-L109]"] == (True, "ok")

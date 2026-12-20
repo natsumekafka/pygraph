@@ -1,0 +1,1279 @@
+{
+  "dataset_name": "alphafold3_benchmark_v1",
+  "version": "1.0",
+  "repository": "alphafold3",
+  "commit": "b66c713",
+  "domain": "Structural Biology (AI for Science)",
+  "description": "60 English benchmark questions (20 dev / 40 test) grounded in Google DeepMind's AlphaFold 3 (Nature, JAX/Haiku) repository, independently verified against raw source ASTs and SQLite chunks.",
+  "questions": [
+    {
+      "id": "af3_001",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "How does `adaptive_layernorm` in `diffusion_transformer.py` condition features on `single_cond`?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "When `single_cond` is provided, it applies scale/offset-free LayerNorm to `x`, LayerNorm to `single_cond`, projects `single_cond` with zero-initialized linear layers `single_cond_scale` and `single_cond_bias`, and returns `jax.nn.sigmoid(single_scale) * x + single_bias`.",
+      "relevant_files": ["src/alphafold3/model/network/diffusion_transformer.py"],
+      "relevant_symbols": ["adaptive_layernorm"],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 32, "end_line": 60, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_002",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "How does `has_clash` in `src/alphafold3/model/confidences.py` detect clashing polymer chains?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It filters the structure to protein/RNA/DNA atoms, builds a `spatial.cKDTree` over coordinates, finds neighbor pairs within `cutoff_radius` (1.1 A) separated by `|res_id diff| > 1` or different chains, and returns True if any chain has `> 100` clashing atoms or `> 50%` clashing fraction.",
+      "relevant_files": ["src/alphafold3/model/confidences.py"],
+      "relevant_symbols": ["has_clash"],
+      "evidence": [
+        {"file": "src/alphafold3/model/confidences.py", "start_line": 140, "end_line": 191, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_003",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "How does `get_ranking_score` combine `ptm`, `iptm`, `fraction_disordered_`, and `has_clash_`?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "If `iptm` is NaN (single-chain) it uses `ptm`, otherwise `_IPTM_WEIGHT * iptm + (1 - _IPTM_WEIGHT) * ptm`; it then adds `_FRACTION_DISORDERED_WEIGHT * fraction_disordered_` and subtracts `_CLASH_PENALIZATION_WEIGHT * has_clash_`.",
+      "relevant_files": ["src/alphafold3/model/confidences.py"],
+      "relevant_symbols": ["get_ranking_score"],
+      "evidence": [
+        {"file": "src/alphafold3/model/confidences.py", "start_line": 194, "end_line": 206, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_004",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Explain how `transition_block` in `diffusion_transformer.py` applies SwiGLU and adaptive zero initialization.",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It normalizes `x` with `adaptive_layernorm`, computes a Swish-gated linear unit (via `tokamax.gated_linear_unit` when `use_glu_kernel=True` or split `hm.Linear` with `jax.nn.swish(a) * b`), and projects back via `adaptive_zero_init`.",
+      "relevant_files": ["src/alphafold3/model/network/diffusion_transformer.py"],
+      "relevant_symbols": ["transition_block"],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 87, "end_line": 120, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_005",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "How does `fraction_disordered` compute the disordered residue fraction for a predicted protein structure?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It filters to protein chains, caches windowed relative solvent accessible area (`windowed_solvent_accessible_area` via MKDSSP on chain renamed to `'A'`) per unique chain sequence, and returns the mean fraction exceeding `rasa_disorder_cutoff` (0.581).",
+      "relevant_files": ["src/alphafold3/model/confidences.py"],
+      "relevant_symbols": ["fraction_disordered"],
+      "evidence": [
+        {"file": "src/alphafold3/model/confidences.py", "start_line": 99, "end_line": 137, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_006",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "How does `adaptive_zero_init` initialize conditioned residual outputs in the diffusion transformer?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "When `single_cond` is present, it projects `x` with `hm.Linear`, applies a zero-initialized linear projection with `bias_init=-2.0` to `single_cond`, and scales the output by `jax.nn.sigmoid(cond)` (starting near ~0.1).",
+      "relevant_files": ["src/alphafold3/model/network/diffusion_transformer.py"],
+      "relevant_symbols": ["adaptive_zero_init"],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 63, "end_line": 84, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_007",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "How does `rank_metric` score predicted samples using predicted distance errors and distogram contact probabilities?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It returns the negative contact-probability-weighted average of `full_pde`: `-sum(full_pde * contact_probs) / (sum(contact_probs) + 1e-6)` so higher values indicate better predictions.",
+      "relevant_files": ["src/alphafold3/model/confidences.py"],
+      "relevant_symbols": ["rank_metric"],
+      "evidence": [
+        {"file": "src/alphafold3/model/confidences.py", "start_line": 209, "end_line": 236, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_008",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Which internal functions and Haiku layers does `transition_block` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`transition_block` calls `adaptive_layernorm`, `haiku_linear_get_params`, `Linear`, and `adaptive_zero_init`.",
+      "relevant_files": [
+        "src/alphafold3/model/network/diffusion_transformer.py",
+        "src/alphafold3/model/components/haiku_modules.py"
+      ],
+      "relevant_symbols": [
+        "adaptive_layernorm",
+        "haiku_linear_get_params",
+        "Linear",
+        "adaptive_zero_init"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 32, "end_line": 60, "cell_index": null},
+        {"file": "src/alphafold3/model/components/haiku_modules.py", "start_line": 124, "end_line": 194, "cell_index": null},
+        {"file": "src/alphafold3/model/components/haiku_modules.py", "start_line": 197, "end_line": 324, "cell_index": null},
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 63, "end_line": 84, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_009",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "What helper functions and classes does `get_bond_layout` in `inter_chain_bonds.py` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`get_bond_layout` calls `AtomLayout`, `_get_bond_atom_arrays`, `_remove_multi_bonds`, `fill_in_optional_fields`, and `atom_layout_from_structure`.",
+      "relevant_files": [
+        "src/alphafold3/model/atom_layout/atom_layout.py",
+        "src/alphafold3/model/pipeline/inter_chain_bonds.py"
+      ],
+      "relevant_symbols": [
+        "AtomLayout",
+        "_get_bond_atom_arrays",
+        "_remove_multi_bonds",
+        "fill_in_optional_fields",
+        "atom_layout_from_structure"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/model/atom_layout/atom_layout.py", "start_line": 45, "end_line": 240, "cell_index": null},
+        {"file": "src/alphafold3/model/pipeline/inter_chain_bonds.py", "start_line": 46, "end_line": 56, "cell_index": null},
+        {"file": "src/alphafold3/model/pipeline/inter_chain_bonds.py", "start_line": 112, "end_line": 131, "cell_index": null},
+        {"file": "src/alphafold3/model/atom_layout/atom_layout.py", "start_line": 387, "end_line": 433, "cell_index": null},
+        {"file": "src/alphafold3/model/atom_layout/atom_layout.py", "start_line": 463, "end_line": 509, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_010",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which modules and functions does `DiffusionHead._conditioning` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`DiffusionHead._conditioning` calls `create_relative_encoding`, `Linear`, `LayerNorm`, `transition_block`, and `noise_embeddings`.",
+      "relevant_files": [
+        "src/alphafold3/model/network/featurization.py",
+        "src/alphafold3/model/components/haiku_modules.py",
+        "src/alphafold3/model/network/diffusion_transformer.py",
+        "src/alphafold3/model/network/noise_level_embeddings.py"
+      ],
+      "relevant_symbols": [
+        "create_relative_encoding",
+        "Linear",
+        "LayerNorm",
+        "transition_block",
+        "noise_embeddings"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/featurization.py", "start_line": 177, "end_line": 257, "cell_index": null},
+        {"file": "src/alphafold3/model/components/haiku_modules.py", "start_line": 197, "end_line": 324, "cell_index": null},
+        {"file": "src/alphafold3/model/components/haiku_modules.py", "start_line": 50, "end_line": 121, "cell_index": null},
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 87, "end_line": 120, "cell_index": null},
+        {"file": "src/alphafold3/model/network/noise_level_embeddings.py", "start_line": 144, "end_line": 150, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_011",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "What functions does `DataPipeline.process_protein_chain` call to obtain MSAs and templates?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`DataPipeline.process_protein_chain` calls `_get_protein_msa_and_templates`, `Template`, `Msa.from_empty`, `_get_protein_templates`, and `ProteinChain`.",
+      "relevant_files": [
+        "src/alphafold3/data/pipeline.py",
+        "src/alphafold3/common/folding_input.py",
+        "src/alphafold3/data/msa.py"
+      ],
+      "relevant_symbols": [
+        "_get_protein_msa_and_templates",
+        "Template",
+        "Msa.from_empty",
+        "_get_protein_templates",
+        "ProteinChain"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/pipeline.py", "start_line": 81, "end_line": 164, "cell_index": null},
+        {"file": "src/alphafold3/common/folding_input.py", "start_line": 99, "end_line": 193, "cell_index": null},
+        {"file": "src/alphafold3/data/msa.py", "start_line": 238, "end_line": 246, "cell_index": null},
+        {"file": "src/alphafold3/data/pipeline.py", "start_line": 40, "end_line": 76, "cell_index": null},
+        {"file": "src/alphafold3/common/folding_input.py", "start_line": 196, "end_line": 505, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_012",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which helpers does `BioassemblyData.get_transforms` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`BioassemblyData.get_transforms` calls `parse_oper_expr`, `str_id_to_int_id`, `int_id_to_str_id`, and `Transform`.",
+      "relevant_files": [
+        "src/alphafold3/structure/mmcif.py",
+        "src/alphafold3/structure/bioassemblies.py"
+      ],
+      "relevant_symbols": [
+        "parse_oper_expr",
+        "str_id_to_int_id",
+        "int_id_to_str_id",
+        "Transform"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/structure/mmcif.py", "start_line": 273, "end_line": 317, "cell_index": null},
+        {"file": "src/alphafold3/structure/mmcif.py", "start_line": 76, "end_line": 104, "cell_index": null},
+        {"file": "src/alphafold3/structure/mmcif.py", "start_line": 48, "end_line": 68, "cell_index": null},
+        {"file": "src/alphafold3/structure/bioassemblies.py", "start_line": 44, "end_line": 63, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_013",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "What internal functions does `_get_mmcif_header` call when parsing mmCIF metadata?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`_get_mmcif_header` calls `get_resolution`, `get_release_date`, `BioassemblyData.from_mmcif`, `ChemicalComponentsData.from_mmcif`, and `_MmcifHeader`.",
+      "relevant_files": [
+        "src/alphafold3/structure/mmcif.py",
+        "src/alphafold3/structure/bioassemblies.py",
+        "src/alphafold3/structure/chemical_components.py",
+        "src/alphafold3/structure/parsing.py"
+      ],
+      "relevant_symbols": [
+        "get_resolution",
+        "get_release_date",
+        "BioassemblyData.from_mmcif",
+        "ChemicalComponentsData.from_mmcif",
+        "_MmcifHeader"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/structure/mmcif.py", "start_line": 247, "end_line": 270, "cell_index": null},
+        {"file": "src/alphafold3/structure/mmcif.py", "start_line": 238, "end_line": 244, "cell_index": null},
+        {"file": "src/alphafold3/structure/bioassemblies.py", "start_line": 154, "end_line": 194, "cell_index": null},
+        {"file": "src/alphafold3/structure/chemical_components.py", "start_line": 153, "end_line": 211, "cell_index": null},
+        {"file": "src/alphafold3/structure/parsing.py", "start_line": 266, "end_line": 272, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_014",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which helpers does `get_polymer_features` in `src/alphafold3/data/templates.py` invoke?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`get_polymer_features` calls `Structure.polymer_auth_asym_id_to_label_asym_id`, `Structure.chain_single_letter_sequence`, `Structure.to_res_arrays`, and `_encode_restype`.",
+      "relevant_files": [
+        "src/alphafold3/structure/structure.py",
+        "src/alphafold3/data/templates.py"
+      ],
+      "relevant_symbols": [
+        "Structure.polymer_auth_asym_id_to_label_asym_id",
+        "Structure.chain_single_letter_sequence",
+        "Structure.to_res_arrays",
+        "_encode_restype"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/structure/structure.py", "start_line": 2192, "end_line": 2260, "cell_index": null},
+        {"file": "src/alphafold3/structure/structure.py", "start_line": 2143, "end_line": 2190, "cell_index": null},
+        {"file": "src/alphafold3/structure/structure.py", "start_line": 2685, "end_line": 2751, "cell_index": null},
+        {"file": "src/alphafold3/data/templates.py", "start_line": 98, "end_line": 142, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_015",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Which functions or blocks call `transition_block`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`transition_block` is called by `DiffusionHead._conditioning` (`src/alphafold3/model/network/diffusion_head.py`), `Transformer.__call__.block`, and `CrossAttTransformer.__call__.block` (`src/alphafold3/model/network/diffusion_transformer.py`).",
+      "relevant_files": [
+        "src/alphafold3/model/network/diffusion_head.py",
+        "src/alphafold3/model/network/diffusion_transformer.py"
+      ],
+      "relevant_symbols": [
+        "DiffusionHead._conditioning",
+        "Transformer.__call__.block",
+        "CrossAttTransformer.__call__.block"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/diffusion_head.py", "start_line": 143, "end_line": 209, "cell_index": null},
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 216, "end_line": 233, "cell_index": null},
+        {"file": "src/alphafold3/model/network/diffusion_transformer.py", "start_line": 368, "end_line": 393, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_016",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Which functions call `get_bond_layout`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`get_bond_layout` is called by `get_polymer_ligand_and_ligand_ligand_bonds`, `get_ligand_ligand_bonds`, and `get_polymer_ligand_bonds` in `src/alphafold3/model/pipeline/inter_chain_bonds.py`.",
+      "relevant_files": ["src/alphafold3/model/pipeline/inter_chain_bonds.py"],
+      "relevant_symbols": [
+        "get_polymer_ligand_and_ligand_ligand_bonds",
+        "get_ligand_ligand_bonds",
+        "get_polymer_ligand_bonds"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/model/pipeline/inter_chain_bonds.py", "start_line": 60, "end_line": 109, "cell_index": null},
+        {"file": "src/alphafold3/model/pipeline/inter_chain_bonds.py", "start_line": 135, "end_line": 167, "cell_index": null},
+        {"file": "src/alphafold3/model/pipeline/inter_chain_bonds.py", "start_line": 171, "end_line": 208, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_017",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Where is `Structure.filter_to_entity_type` called across AlphaFold 3?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`Structure.filter_to_entity_type` is called by `_get_ligand_features` (`templates.py`), `fraction_disordered` and `has_clash` (`confidences.py`), `compare_chirality` (`chirality.py`), and `Structure.get_stoichiometry` (`structure.py`).",
+      "relevant_files": [
+        "src/alphafold3/data/templates.py",
+        "src/alphafold3/model/confidences.py",
+        "src/alphafold3/model/scoring/chirality.py",
+        "src/alphafold3/structure/structure.py"
+      ],
+      "relevant_symbols": [
+        "_get_ligand_features",
+        "fraction_disordered",
+        "has_clash",
+        "compare_chirality",
+        "Structure.get_stoichiometry"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/templates.py", "start_line": 906, "end_line": 929, "cell_index": null},
+        {"file": "src/alphafold3/model/confidences.py", "start_line": 99, "end_line": 137, "cell_index": null},
+        {"file": "src/alphafold3/model/confidences.py", "start_line": 140, "end_line": 191, "cell_index": null},
+        {"file": "src/alphafold3/model/scoring/chirality.py", "start_line": 149, "end_line": 199, "cell_index": null},
+        {"file": "src/alphafold3/structure/structure.py", "start_line": 1842, "end_line": 1876, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_018",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which methods call `Table._take`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`Table._take` is called by `Bonds.restrict_to_atoms`, `Bonds.split_by_atom_ranges` (`src/alphafold3/structure/bonds.py`), `Table.apply_array`, and `Table.apply_index` (`src/alphafold3/structure/table.py`).",
+      "relevant_files": [
+        "src/alphafold3/structure/bonds.py",
+        "src/alphafold3/structure/table.py"
+      ],
+      "relevant_symbols": [
+        "Bonds.restrict_to_atoms",
+        "Bonds.split_by_atom_ranges",
+        "Table.apply_array",
+        "Table.apply_index"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/structure/bonds.py", "start_line": 97, "end_line": 105, "cell_index": null},
+        {"file": "src/alphafold3/structure/bonds.py", "start_line": 107, "end_line": 168, "cell_index": null},
+        {"file": "src/alphafold3/structure/table.py", "start_line": 263, "end_line": 271, "cell_index": null},
+        {"file": "src/alphafold3/structure/table.py", "start_line": 273, "end_line": 291, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_019",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which functions call `populate_missing_ccd_data`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`populate_missing_ccd_data` is called by `WholePdbPipeline.process_structure` (`src/alphafold3/model/pipeline/pipeline.py`) and `from_sequences_and_bonds` (`src/alphafold3/structure/parsing.py`).",
+      "relevant_files": [
+        "src/alphafold3/model/pipeline/pipeline.py",
+        "src/alphafold3/structure/parsing.py"
+      ],
+      "relevant_symbols": [
+        "WholePdbPipeline.process_structure",
+        "from_sequences_and_bonds"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/model/pipeline/pipeline.py", "start_line": 169, "end_line": 438, "cell_index": null},
+        {"file": "src/alphafold3/structure/parsing.py", "start_line": 637, "end_line": 848, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_020",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Where is `get_polymer_features` called?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`get_polymer_features` is called by `Templates.featurize` (`src/alphafold3/data/templates.py`) and `Templates.compute_features` (`src/alphafold3/model/features.py`).",
+      "relevant_files": [
+        "src/alphafold3/data/templates.py",
+        "src/alphafold3/model/features.py"
+      ],
+      "relevant_symbols": [
+        "Templates.featurize",
+        "Templates.compute_features"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/templates.py", "start_line": 671, "end_line": 727, "cell_index": null},
+        {"file": "src/alphafold3/model/features.py", "start_line": 730, "end_line": 860, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_021",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which methods call `BioassemblyData.get_transforms`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`BioassemblyData.get_transforms` is called by `BioassemblyData.asym_id_by_assembly_chain_id` and `BioassemblyData.assembly_chain_ids_by_asym_id` in `src/alphafold3/structure/bioassemblies.py`.",
+      "relevant_files": ["src/alphafold3/structure/bioassemblies.py"],
+      "relevant_symbols": [
+        "BioassemblyData.asym_id_by_assembly_chain_id",
+        "BioassemblyData.assembly_chain_ids_by_asym_id"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/structure/bioassemblies.py", "start_line": 200, "end_line": 205, "cell_index": null},
+        {"file": "src/alphafold3/structure/bioassemblies.py", "start_line": 207, "end_line": 216, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_022",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Which class stores and retrieves mmCIF structure strings from tar archives during template processing?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`StructureStore` in `src/alphafold3/data/structure_stores.py` manages reading mmCIF files and tar archive members.",
+      "relevant_files": ["src/alphafold3/data/structure_stores.py"],
+      "relevant_symbols": ["StructureStore"],
+      "evidence": [
+        {"file": "src/alphafold3/data/structure_stores.py", "start_line": 32, "end_line": 121, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_023",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Where is the thread-safe picklable lock wrapper implemented in AlphaFold 3?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`PicklableLock` is implemented in `src/alphafold3/common/thread_safe.py`.",
+      "relevant_files": ["src/alphafold3/common/thread_safe.py"],
+      "relevant_symbols": ["PicklableLock"],
+      "evidence": [
+        {"file": "src/alphafold3/common/thread_safe.py", "start_line": 34, "end_line": 53, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_024",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which wrapper runs HMMER profile-building from Stockholm or A3M alignments?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`Hmmbuild` in `src/alphafold3/data/tools/hmmbuild.py` exposes `build_profile_from_sto` and `build_profile_from_a3m`.",
+      "relevant_files": ["src/alphafold3/data/tools/hmmbuild.py"],
+      "relevant_symbols": ["Hmmbuild"],
+      "evidence": [
+        {"file": "src/alphafold3/data/tools/hmmbuild.py", "start_line": 31, "end_line": 155, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_025",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Where are Haiku parameter checkpoints selected from disk and read into AlphaFold 3?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`get_model_haiku_params` (calling `select_model_files`, `open_for_reading`, and `read_records`) in `src/alphafold3/model/params.py` loads Haiku model parameters.",
+      "relevant_files": ["src/alphafold3/model/params.py"],
+      "relevant_symbols": ["get_model_haiku_params", "select_model_files"],
+      "evidence": [
+        {"file": "src/alphafold3/model/params.py", "start_line": 227, "end_line": 236, "cell_index": null},
+        {"file": "src/alphafold3/model/params.py", "start_line": 196, "end_line": 224, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_026",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which function converts a folding input into featurized tensors using the whole-PDB pipeline?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`featurise_input` in `src/alphafold3/data/featurisation.py` constructs and runs `WholePdbPipeline.process_item`.",
+      "relevant_files": ["src/alphafold3/data/featurisation.py"],
+      "relevant_symbols": ["featurise_input"],
+      "evidence": [
+        {"file": "src/alphafold3/data/featurisation.py", "start_line": 47, "end_line": 121, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_027",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which module realigns template sequence hits back onto resolved 3D template structures?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`realign_hit_to_structure` (with `_remap_to_struc_seq`) in `src/alphafold3/data/template_realign.py` realigns template hits to structure coordinates.",
+      "relevant_files": ["src/alphafold3/data/template_realign.py"],
+      "relevant_symbols": ["realign_hit_to_structure"],
+      "evidence": [
+        {"file": "src/alphafold3/data/template_realign.py", "start_line": 29, "end_line": 113, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_028",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "What internal modules does `src/alphafold3/data/featurisation.py` import?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`src/alphafold3/data/featurisation.py` imports `folding_input`, `chemical_components`, `features`, and `pipeline`.",
+      "relevant_files": ["src/alphafold3/data/featurisation.py"],
+      "relevant_symbols": ["folding_input", "chemical_components", "features", "pipeline"],
+      "evidence": [
+        {"file": "src/alphafold3/data/featurisation.py", "start_line": 20, "end_line": 30, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_029",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "What internal tools and helpers does `src/alphafold3/data/tools/jackhmmer.py` import?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`src/alphafold3/data/tools/jackhmmer.py` imports `parsers`, `msa_tool`, `shards`, and `subprocess_utils`.",
+      "relevant_files": ["src/alphafold3/data/tools/jackhmmer.py"],
+      "relevant_symbols": ["parsers", "msa_tool", "shards", "subprocess_utils"],
+      "evidence": [
+        {"file": "src/alphafold3/data/tools/jackhmmer.py", "start_line": 20, "end_line": 34, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_030",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which network modules import `diffusion_transformer`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`diffusion_transformer` is imported by `src/alphafold3/model/network/atom_cross_attention.py`, `src/alphafold3/model/network/diffusion_head.py`, and `src/alphafold3/model/network/modules.py`.",
+      "relevant_files": [
+        "src/alphafold3/model/network/atom_cross_attention.py",
+        "src/alphafold3/model/network/diffusion_head.py",
+        "src/alphafold3/model/network/modules.py"
+      ],
+      "relevant_symbols": ["diffusion_transformer"],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/atom_cross_attention.py", "start_line": 20, "end_line": 31, "cell_index": null},
+        {"file": "src/alphafold3/model/network/diffusion_head.py", "start_line": 20, "end_line": 35, "cell_index": null},
+        {"file": "src/alphafold3/model/network/modules.py", "start_line": 20, "end_line": 33, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_031",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which files import `msa_tool`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`msa_tool` is imported by `src/alphafold3/data/msa.py`, `src/alphafold3/data/tools/jackhmmer.py`, and `src/alphafold3/data/tools/nhmmer.py`.",
+      "relevant_files": [
+        "src/alphafold3/data/msa.py",
+        "src/alphafold3/data/tools/jackhmmer.py",
+        "src/alphafold3/data/tools/nhmmer.py"
+      ],
+      "relevant_symbols": ["msa_tool"],
+      "evidence": [
+        {"file": "src/alphafold3/data/msa.py", "start_line": 20, "end_line": 34, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/jackhmmer.py", "start_line": 20, "end_line": 34, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/nhmmer.py", "start_line": 20, "end_line": 37, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_032",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which files import `rdkit_utils`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`rdkit_utils` is imported by `src/alphafold3/model/atom_layout/atom_layout.py`, `src/alphafold3/model/features.py`, and `src/alphafold3/model/scoring/chirality.py`.",
+      "relevant_files": [
+        "src/alphafold3/model/atom_layout/atom_layout.py",
+        "src/alphafold3/model/features.py",
+        "src/alphafold3/model/scoring/chirality.py"
+      ],
+      "relevant_symbols": ["rdkit_utils"],
+      "evidence": [
+        {"file": "src/alphafold3/model/atom_layout/atom_layout.py", "start_line": 20, "end_line": 38, "cell_index": null},
+        {"file": "src/alphafold3/model/features.py", "start_line": 20, "end_line": 48, "cell_index": null},
+        {"file": "src/alphafold3/model/scoring/chirality.py", "start_line": 20, "end_line": 28, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_033",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which modules import `atom_cross_attention`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`atom_cross_attention` is imported by `src/alphafold3/model/model.py`, `src/alphafold3/model/network/diffusion_head.py`, and `src/alphafold3/model/network/evoformer.py`.",
+      "relevant_files": [
+        "src/alphafold3/model/model.py",
+        "src/alphafold3/model/network/diffusion_head.py",
+        "src/alphafold3/model/network/evoformer.py"
+      ],
+      "relevant_symbols": ["atom_cross_attention"],
+      "evidence": [
+        {"file": "src/alphafold3/model/model.py", "start_line": 20, "end_line": 47, "cell_index": null},
+        {"file": "src/alphafold3/model/network/diffusion_head.py", "start_line": 20, "end_line": 35, "cell_index": null},
+        {"file": "src/alphafold3/model/network/evoformer.py", "start_line": 20, "end_line": 36, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_034",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Which structure table classes inherit from `Table`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`Bonds` (`src/alphafold3/structure/bonds.py`), `Atoms`, `Residues`, and `Chains` (`src/alphafold3/structure/structure_tables.py`) inherit from `Table`.",
+      "relevant_files": [
+        "src/alphafold3/structure/bonds.py",
+        "src/alphafold3/structure/structure_tables.py"
+      ],
+      "relevant_symbols": ["Bonds", "Atoms", "Residues", "Chains"],
+      "evidence": [
+        {"file": "src/alphafold3/structure/bonds.py", "start_line": 54, "end_line": 245, "cell_index": null},
+        {"file": "src/alphafold3/structure/structure_tables.py", "start_line": 87, "end_line": 208, "cell_index": null},
+        {"file": "src/alphafold3/structure/structure_tables.py", "start_line": 212, "end_line": 254, "cell_index": null},
+        {"file": "src/alphafold3/structure/structure_tables.py", "start_line": 258, "end_line": 303, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_035",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Which sequence search tools inherit from `MsaTool`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`Jackhmmer` (`src/alphafold3/data/tools/jackhmmer.py`) and `Nhmmer` (`src/alphafold3/data/tools/nhmmer.py`) inherit from `MsaTool`.",
+      "relevant_files": [
+        "src/alphafold3/data/tools/jackhmmer.py",
+        "src/alphafold3/data/tools/nhmmer.py"
+      ],
+      "relevant_symbols": ["Jackhmmer", "Nhmmer"],
+      "evidence": [
+        {"file": "src/alphafold3/data/tools/jackhmmer.py", "start_line": 37, "end_line": 281, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/nhmmer.py", "start_line": 43, "end_line": 300, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_036",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which class inherits from `Database` in `src/alphafold3/structure/table.py`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`Structure` in `src/alphafold3/structure/structure.py` inherits from `Database`.",
+      "relevant_files": ["src/alphafold3/structure/structure.py"],
+      "relevant_symbols": ["Structure"],
+      "evidence": [
+        {"file": "src/alphafold3/structure/structure.py", "start_line": 341, "end_line": 540, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_037",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which configuration class subclasses `AtomCrossAttEncoderConfig`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`DiffusionHead.Config` in `src/alphafold3/model/network/diffusion_head.py` inherits from `AtomCrossAttEncoderConfig` (and `AtomCrossAttDecoderConfig`).",
+      "relevant_files": ["src/alphafold3/model/network/diffusion_head.py"],
+      "relevant_symbols": ["DiffusionHead.Config"],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/diffusion_head.py", "start_line": 113, "end_line": 130, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_038",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which class inherits from `PairFormerIteration.Config`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`Evoformer.PairformerConfig` in `src/alphafold3/model/network/evoformer.py` inherits from `PairFormerIteration.Config`.",
+      "relevant_files": ["src/alphafold3/model/network/evoformer.py"],
+      "relevant_symbols": ["Evoformer.PairformerConfig"],
+      "evidence": [
+        {"file": "src/alphafold3/model/network/evoformer.py", "start_line": 42, "end_line": 44, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_039",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which template exception classes inherit from `Error` in `src/alphafold3/data/templates.py`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`HitDateError` and `InvalidTemplateError` inherit from `Error` in `src/alphafold3/data/templates.py`.",
+      "relevant_files": ["src/alphafold3/data/templates.py"],
+      "relevant_symbols": ["HitDateError", "InvalidTemplateError"],
+      "evidence": [
+        {"file": "src/alphafold3/data/templates.py", "start_line": 158, "end_line": 159, "cell_index": null},
+        {"file": "src/alphafold3/data/templates.py", "start_line": 162, "end_line": 163, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_040",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "What methods are defined inside `DataPipeline` in `src/alphafold3/data/pipeline.py`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`DataPipeline` defines `__init__`, `process_protein_chain`, `process_rna_chain`, and `process`.",
+      "relevant_files": ["src/alphafold3/data/pipeline.py"],
+      "relevant_symbols": [
+        "DataPipeline.__init__",
+        "DataPipeline.process_protein_chain",
+        "DataPipeline.process_rna_chain",
+        "DataPipeline.process"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/pipeline.py", "start_line": 310, "end_line": 471, "cell_index": null},
+        {"file": "src/alphafold3/data/pipeline.py", "start_line": 473, "end_line": 561, "cell_index": null},
+        {"file": "src/alphafold3/data/pipeline.py", "start_line": 563, "end_line": 592, "cell_index": null},
+        {"file": "src/alphafold3/data/pipeline.py", "start_line": 594, "end_line": 612, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_041",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "List the methods defined in `StructureStore`.",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`StructureStore` defines `__init__`, `_tar_members`, `get_mmcif_str`, and `target_names` in `src/alphafold3/data/structure_stores.py`.",
+      "relevant_files": ["src/alphafold3/data/structure_stores.py"],
+      "relevant_symbols": [
+        "StructureStore.__init__",
+        "StructureStore._tar_members",
+        "StructureStore.get_mmcif_str",
+        "StructureStore.target_names"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/structure_stores.py", "start_line": 35, "end_line": 62, "cell_index": null},
+        {"file": "src/alphafold3/data/structure_stores.py", "start_line": 65, "end_line": 72, "cell_index": null},
+        {"file": "src/alphafold3/data/structure_stores.py", "start_line": 74, "end_line": 111, "cell_index": null},
+        {"file": "src/alphafold3/data/structure_stores.py", "start_line": 113, "end_line": 121, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_042",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which methods belong to `Hmmsearch` in `src/alphafold3/data/tools/hmmsearch.py`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`Hmmsearch` defines `__init__`, `query_with_hmm`, `query_with_a3m`, and `query_with_sto`.",
+      "relevant_files": ["src/alphafold3/data/tools/hmmsearch.py"],
+      "relevant_symbols": [
+        "Hmmsearch.__init__",
+        "Hmmsearch.query_with_hmm",
+        "Hmmsearch.query_with_a3m",
+        "Hmmsearch.query_with_sto"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/tools/hmmsearch.py", "start_line": 34, "end_line": 107, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/hmmsearch.py", "start_line": 109, "end_line": 144, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/hmmsearch.py", "start_line": 146, "end_line": 152, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/hmmsearch.py", "start_line": 154, "end_line": 161, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_043",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "What methods are defined inside `Hmmalign`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`Hmmalign` defines `__init__`, `align_sequences`, `align`, and `align_sequences_to_profile` in `src/alphafold3/data/tools/hmmalign.py`.",
+      "relevant_files": ["src/alphafold3/data/tools/hmmalign.py"],
+      "relevant_symbols": [
+        "Hmmalign.__init__",
+        "Hmmalign.align_sequences",
+        "Hmmalign.align",
+        "Hmmalign.align_sequences_to_profile"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/tools/hmmalign.py", "start_line": 40, "end_line": 53, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/hmmalign.py", "start_line": 55, "end_line": 66, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/hmmalign.py", "start_line": 68, "end_line": 120, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/hmmalign.py", "start_line": 122, "end_line": 153, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_044",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "List the methods defined inside `Jackhmmer`.",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`Jackhmmer` defines `__init__`, `query`, and `_query_db_shard` in `src/alphafold3/data/tools/jackhmmer.py`.",
+      "relevant_files": ["src/alphafold3/data/tools/jackhmmer.py"],
+      "relevant_symbols": [
+        "Jackhmmer.__init__",
+        "Jackhmmer.query",
+        "Jackhmmer._query_db_shard"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/tools/jackhmmer.py", "start_line": 40, "end_line": 144, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/jackhmmer.py", "start_line": 146, "end_line": 195, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/jackhmmer.py", "start_line": 197, "end_line": 281, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_045",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Trace the 2-hop call chain from `ModelRunner.model_params` to checkpoint file selection and reading.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`ModelRunner.model_params` (`run_alphafold.py`) calls `get_model_haiku_params`, which calls `select_model_files`, `open_for_reading`, and `read_records` in `src/alphafold3/model/params.py`.",
+      "relevant_files": ["src/alphafold3/model/params.py"],
+      "relevant_symbols": [
+        "get_model_haiku_params",
+        "select_model_files",
+        "open_for_reading",
+        "read_records"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/model/params.py", "start_line": 227, "end_line": 236, "cell_index": null},
+        {"file": "src/alphafold3/model/params.py", "start_line": 196, "end_line": 224, "cell_index": null},
+        {"file": "src/alphafold3/model/params.py", "start_line": 175, "end_line": 181, "cell_index": null},
+        {"file": "src/alphafold3/model/params.py", "start_line": 92, "end_line": 95, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_046",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "From `replace_db_dir` in `run_alphafold.py`, trace the 2-hop call chain that parses sharded database specs.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`replace_db_dir` calls `get_sharded_paths`, which calls `parse_shard_spec` in `src/alphafold3/data/tools/shards.py`.",
+      "relevant_files": ["src/alphafold3/data/tools/shards.py"],
+      "relevant_symbols": ["get_sharded_paths", "parse_shard_spec"],
+      "evidence": [
+        {"file": "src/alphafold3/data/tools/shards.py", "start_line": 86, "end_line": 103, "cell_index": null},
+        {"file": "src/alphafold3/data/tools/shards.py", "start_line": 57, "end_line": 83, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_047",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Trace the 2-hop call path from `write_outputs` in `run_alphafold.py` to `post_process_inference_result`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`write_outputs` calls `write_output`, which calls `post_process_inference_result` in `src/alphafold3/model/post_processing.py`.",
+      "relevant_files": ["src/alphafold3/model/post_processing.py"],
+      "relevant_symbols": ["write_output", "post_process_inference_result"],
+      "evidence": [
+        {"file": "src/alphafold3/model/post_processing.py", "start_line": 104, "end_line": 140, "cell_index": null},
+        {"file": "src/alphafold3/model/post_processing.py", "start_line": 57, "end_line": 101, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_048",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Starting from `Input.from_mmcif`, trace the 2-hop call chain to parse an mmCIF string into a `Structure`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`Input.from_mmcif` calls `from_mmcif` (`src/alphafold3/structure/parsing.py`), which invokes `from_string` (`src/alphafold3/structure/mmcif.py`) and `from_parsed_mmcif` (`src/alphafold3/structure/parsing.py`).",
+      "relevant_files": [
+        "src/alphafold3/structure/parsing.py",
+        "src/alphafold3/structure/mmcif.py"
+      ],
+      "relevant_symbols": ["from_mmcif", "from_string", "from_parsed_mmcif"],
+      "evidence": [
+        {"file": "src/alphafold3/structure/parsing.py", "start_line": 408, "end_line": 462, "cell_index": null},
+        {"file": "src/alphafold3/structure/mmcif.py", "start_line": 107, "end_line": 108, "cell_index": null},
+        {"file": "src/alphafold3/structure/parsing.py", "start_line": 316, "end_line": 405, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_049",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Trace the 2-hop call chain from `_get_protein_templates` through `Templates.from_seq_and_a3m`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`_get_protein_templates` (`src/alphafold3/data/pipeline.py`) calls `Templates.from_seq_and_a3m`, which calls `run_hmmsearch_with_a3m` and `Templates.from_hmmsearch_a3m` in `src/alphafold3/data/templates.py`.",
+      "relevant_files": ["src/alphafold3/data/templates.py"],
+      "relevant_symbols": [
+        "Templates.from_seq_and_a3m",
+        "run_hmmsearch_with_a3m",
+        "Templates.from_hmmsearch_a3m"
+      ],
+      "evidence": [
+        {"file": "src/alphafold3/data/templates.py", "start_line": 439, "end_line": 492, "cell_index": null},
+        {"file": "src/alphafold3/data/templates.py", "start_line": 968, "end_line": 993, "cell_index": null},
+        {"file": "src/alphafold3/data/templates.py", "start_line": 495, "end_line": 579, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_050",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Follow the 2-hop call chain from `Hit.query_to_hit_mapping` to `_remap_to_struc_seq`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`Hit.query_to_hit_mapping` (`src/alphafold3/data/templates.py`) calls `realign_hit_to_structure`, which calls `_remap_to_struc_seq` in `src/alphafold3/data/template_realign.py`.",
+      "relevant_files": ["src/alphafold3/data/template_realign.py"],
+      "relevant_symbols": ["realign_hit_to_structure", "_remap_to_struc_seq"],
+      "evidence": [
+        {"file": "src/alphafold3/data/template_realign.py", "start_line": 29, "end_line": 113, "cell_index": null},
+        {"file": "src/alphafold3/data/template_realign.py", "start_line": 116, "end_line": 177, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_051",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Give an architectural overview of the core neural network modules in AlphaFold 3.",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "`Model` (`src/alphafold3/model/model.py`) coordinates the `Evoformer` trunk (`evoformer.py`), the all-atom `DiffusionHead` (`diffusion_head.py`), `ConfidenceHead` (`confidence_head.py`), and `DistogramHead` (`distogram_head.py`).",
+      "relevant_files": [
+        "src/alphafold3/model/model.py",
+        "src/alphafold3/model/network/evoformer.py",
+        "src/alphafold3/model/network/diffusion_head.py",
+        "src/alphafold3/model/network/confidence_head.py"
+      ],
+      "relevant_symbols": ["Model", "Evoformer", "DiffusionHead", "ConfidenceHead"],
+      "evidence": [
+        {"file": "src/alphafold3/model/model.py", "start_line": 225, "end_line": 528, "cell_index": null},
+        {"file": "src/alphafold3/model/network/evoformer.py", "start_line": 39, "end_line": 356, "cell_index": null},
+        {"file": "src/alphafold3/model/network/diffusion_head.py", "start_line": 110, "end_line": 303, "cell_index": null},
+        {"file": "src/alphafold3/model/network/confidence_head.py", "start_line": 38, "end_line": 329, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_052",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Provide a high-level overview of the data and featurization pipelines in AlphaFold 3.",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "`DataPipeline` (`src/alphafold3/data/pipeline.py`) runs MSA and template searches for protein/RNA chains, while `WholePdbPipeline` (`src/alphafold3/model/pipeline/pipeline.py`) converts structures into model-ready features.",
+      "relevant_files": [
+        "src/alphafold3/data/pipeline.py",
+        "src/alphafold3/model/pipeline/pipeline.py"
+      ],
+      "relevant_symbols": ["DataPipeline", "WholePdbPipeline"],
+      "evidence": [
+        {"file": "src/alphafold3/data/pipeline.py", "start_line": 307, "end_line": 612, "cell_index": null},
+        {"file": "src/alphafold3/model/pipeline/pipeline.py", "start_line": 86, "end_line": 482, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_053",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Summarize how biomolecular structures are represented as relational tables in AlphaFold 3.",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "`Database` and `Table` (`src/alphafold3/structure/table.py`) provide columnar storage subclassed by `Structure` (`structure.py`), `Bonds` (`bonds.py`), and `Atoms`/`Residues`/`Chains` (`structure_tables.py`).",
+      "relevant_files": [
+        "src/alphafold3/structure/table.py",
+        "src/alphafold3/structure/structure_tables.py",
+        "src/alphafold3/structure/bonds.py"
+      ],
+      "relevant_symbols": ["Table", "Database", "Atoms", "Bonds"],
+      "evidence": [
+        {"file": "src/alphafold3/structure/table.py", "start_line": 150, "end_line": 349, "cell_index": null},
+        {"file": "src/alphafold3/structure/structure_tables.py", "start_line": 87, "end_line": 208, "cell_index": null},
+        {"file": "src/alphafold3/structure/bonds.py", "start_line": 54, "end_line": 245, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "af3_054",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "How does `OpenMMMolecularDynamicsRunner.equilibrate_solvent` run explicit-water simulations in AlphaFold 3?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`OpenMMMolecularDynamicsRunner` does not exist in AlphaFold 3).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "af3_055",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "Which functions call `EquivariantSE3FlowMatcher.integrate_ode` in AlphaFold 3?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`EquivariantSE3FlowMatcher` does not exist in AlphaFold 3).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "af3_056",
+      "repository": "alphafold3",
+      "split": "dev",
+      "question": "How does AlphaFold 3 train a text-to-video diffusion model with 3D causal convolutions?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "AlphaFold 3 predicts biomolecular structures and does not implement text-to-video diffusion.",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "OUT_OF_SCOPE"
+    },
+    {
+      "id": "af3_057",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which classes inherit from `QuantumChemistryDFTCalculator` in AlphaFold 3?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`QuantumChemistryDFTCalculator` does not exist in AlphaFold 3).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "af3_058",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Where is `BindingAffinityDeltaGHead.predict_ic50` defined in AlphaFold 3?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`BindingAffinityDeltaGHead` does not exist in AlphaFold 3).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "af3_059",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "How does AlphaFold 3 implement browser-based automatic speech recognition?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "AlphaFold 3 does not implement automatic speech recognition.",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "OUT_OF_SCOPE"
+    },
+    {
+      "id": "af3_060",
+      "repository": "alphafold3",
+      "split": "test",
+      "question": "Which modules import `PyTorchDDPCheckpointSharder` in AlphaFold 3?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`PyTorchDDPCheckpointSharder` does not exist in AlphaFold 3).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    }
+  ]
+}

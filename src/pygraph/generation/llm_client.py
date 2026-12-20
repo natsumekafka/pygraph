@@ -1,8 +1,9 @@
-"""LLM client — Ollama only (local, free)."""
+"""Asynchronous LLM client backed by Ollama."""
 
 from __future__ import annotations
 
 import httpx
+from loguru import logger
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from pygraph.config import get_settings
@@ -25,6 +26,7 @@ class LLMClient:
         self.timeout = cfg.ollama.timeout
         self.temperature = cfg.llm.temperature
         self.seed = cfg.llm.seed
+        self.num_ctx = cfg.llm.num_ctx
         self.max_tokens = cfg.llm.max_tokens
 
     @retry(
@@ -40,6 +42,13 @@ class LLMClient:
         think: bool = False,
     ) -> str:
         """Send a prompt to Ollama and return the response text."""
+        est_input_tokens = max(1, (len(system) + len(prompt)) // 4)
+        if est_input_tokens + self.max_tokens > self.num_ctx:
+            logger.warning(
+                f"Estimated prompt (~{est_input_tokens} tok) + max_tokens ({self.max_tokens}) "
+                f"exceeds num_ctx ({self.num_ctx}) for model={self.model!r}; "
+                "Ollama may truncate the input context."
+            )
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             payload: dict = {
                 "model": self.model,
@@ -48,7 +57,7 @@ class LLMClient:
                     "temperature": self.temperature,
                     "seed": self.seed,
                     "num_predict": self.max_tokens,
-                    "num_ctx": 4096,
+                    "num_ctx": self.num_ctx,
                 },
             }
             if "qwen3" in self.model.lower():

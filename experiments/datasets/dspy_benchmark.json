@@ -1,0 +1,1275 @@
+{
+  "dataset_name": "dspy_benchmark_v1",
+  "version": "1.0",
+  "repository": "dspy",
+  "commit": "7137cc4",
+  "domain": "LLM Systems (Declarative LM Programming)",
+  "description": "60 English benchmark questions (20 dev / 40 test) grounded in Stanford NLP's DSPy repository (.py + 19 .ipynb tutorials), independently verified against raw source ASTs and SQLite chunks.",
+  "questions": [
+    {
+      "id": "dspy_001",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "How does `ChainOfThought.__init__` extend a DSPy signature with a reasoning field?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It converts `signature` via `ensure_signature`, defaults `rationale_field_type` to `dspy.Reasoning`, prepends a `reasoning` `OutputField` via `signature.prepend(...)`, attaches `__dspy_reasoning_fallback='plan'` when using defaults, and wraps the extended signature in `dspy.Predict`.",
+      "relevant_files": ["dspy/predict/chain_of_thought.py"],
+      "relevant_symbols": ["ChainOfThought.__init__"],
+      "evidence": [
+        {"file": "dspy/predict/chain_of_thought.py", "start_line": 37, "end_line": 54, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_002",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "How does `KNN` vectorize training examples and retrieve the `k` nearest neighbors at call time?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "`KNN.__init__` formats each training example's input keys into `'key: value'` strings and embeds them into float32 `self.trainset_vectors`; `KNN.__call__` embeds the query kwargs, computes dot-product scores with `np.dot`, and returns the top-`k` highest-scoring examples.",
+      "relevant_files": ["dspy/predict/knn.py"],
+      "relevant_symbols": ["KNN"],
+      "evidence": [
+        {"file": "dspy/predict/knn.py", "start_line": 8, "end_line": 53, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_003",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Explain how `BestOfN.forward` runs multiple rollouts and selects the returned prediction.",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It iterates up to `N` rollout IDs, copies the LM with `temperature=1.0` and distinct `rollout_id`, deep-copies the module, scores each prediction with `reward_fn`, tracks the highest-reward prediction/trace, stops early if `reward >= threshold`, and extends `dspy.settings.trace` with the best trace.",
+      "relevant_files": ["dspy/predict/best_of_n.py"],
+      "relevant_symbols": ["BestOfN.forward"],
+      "evidence": [
+        {"file": "dspy/predict/best_of_n.py", "start_line": 50, "end_line": 83, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_004",
+      "repository": "dspy",
+      "split": "test",
+      "question": "How does `Refine.__init__` differ from `BestOfN.__init__` in preparing source inspection for feedback generation?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "In addition to storing `module`, `reward_fn`, `threshold`, `N`, and `fail_count`, `Refine.__init__` captures `self.module_code = inspect.getsource(module.__class__)` and `self.reward_fn_code = inspect.getsource(reward_fn)` so `OfferFeedback` can critique failed attempts.",
+      "relevant_files": ["dspy/predict/refine.py"],
+      "relevant_symbols": ["Refine.__init__", "OfferFeedback"],
+      "evidence": [
+        {"file": "dspy/predict/refine.py", "start_line": 41, "end_line": 95, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_005",
+      "repository": "dspy",
+      "split": "test",
+      "question": "In `docs/docs/tutorials/audio/index.ipynb`, how does `audio_similarity_metric` evaluate generated speech against reference audio?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "`audio_similarity_metric` (cell 24) decodes both `example.reference_audio` and `pred.audio` via `decode_dspy_audio`, extracts mean-pooled Wav2Vec2 embeddings via `extract_embedding`, and computes their `cosine_similarity`.",
+      "relevant_files": ["docs/docs/tutorials/audio/index.ipynb"],
+      "relevant_symbols": ["audio_similarity_metric", "decode_dspy_audio", "extract_embedding"],
+      "evidence": [
+        {"file": "docs/docs/tutorials/audio/index.ipynb", "start_line": 21, "end_line": 32, "cell_index": 24}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_006",
+      "repository": "dspy",
+      "split": "test",
+      "question": "How does `ResearchHop` in `docs/docs/tutorials/rl_multihop/index.ipynb` structure multi-hop claim verification?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "`ResearchHop` (cell 9) subclasses `dspy.Module` and initializes two `dspy.ChainOfThought` predictors—`generate_query` (`claim, key_facts -> followup_search_query`) and `append_notes`—to iteratively gather clues over `num_hops` hops.",
+      "relevant_files": ["docs/docs/tutorials/rl_multihop/index.ipynb"],
+      "relevant_symbols": ["ResearchHop"],
+      "evidence": [
+        {"file": "docs/docs/tutorials/rl_multihop/index.ipynb", "start_line": 10, "end_line": 31, "cell_index": 9}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_007",
+      "repository": "dspy",
+      "split": "test",
+      "question": "In `docs/docs/tutorials/gepa_papillon/index.ipynb`, what privacy-preserving signatures support the `PAPILLON` module?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "Cell 4 defines `CraftRedactedRequest` (`user_query -> llm_request`, creating a privacy-preserving prompt for an external LLM) and `RespondToQuery` (`related_llm_request, related_llm_response, user_query -> response`), which `PAPILLON` composes.",
+      "relevant_files": ["docs/docs/tutorials/gepa_papillon/index.ipynb"],
+      "relevant_symbols": ["CraftRedactedRequest", "RespondToQuery", "PAPILLON"],
+      "evidence": [
+        {"file": "docs/docs/tutorials/gepa_papillon/index.ipynb", "start_line": 1, "end_line": 39, "cell_index": 4}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_008",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Which internal methods and helpers does `ParallelExecutor.execute` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`ParallelExecutor.execute` calls `_bind_active_call_id` (`dspy/utils/callback_context.py`), `ParallelExecutor._execute_sequential`, and `ParallelExecutor._execute_parallel` (`dspy/utils/parallelizer.py`).",
+      "relevant_files": [
+        "dspy/utils/callback_context.py",
+        "dspy/utils/parallelizer.py"
+      ],
+      "relevant_symbols": [
+        "_bind_active_call_id",
+        "ParallelExecutor._execute_sequential",
+        "ParallelExecutor._execute_parallel"
+      ],
+      "evidence": [
+        {"file": "dspy/utils/callback_context.py", "start_line": 12, "end_line": 24, "cell_index": null},
+        {"file": "dspy/utils/parallelizer.py", "start_line": 96, "end_line": 127, "cell_index": null},
+        {"file": "dspy/utils/parallelizer.py", "start_line": 129, "end_line": 276, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_009",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "What internal functions does `translate_field_type` in `dspy/adapters/utils.py` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`translate_field_type` calls `get_dspy_field_type` (`dspy/signatures/utils.py`), `_annotation_is_subclass`, and `_get_json_schema` (`dspy/adapters/utils.py`).",
+      "relevant_files": [
+        "dspy/signatures/utils.py",
+        "dspy/adapters/utils.py"
+      ],
+      "relevant_symbols": [
+        "get_dspy_field_type",
+        "_annotation_is_subclass",
+        "_get_json_schema"
+      ],
+      "evidence": [
+        {"file": "dspy/signatures/utils.py", "start_line": 7, "end_line": 15, "cell_index": null},
+        {"file": "dspy/adapters/utils.py", "start_line": 67, "end_line": 71, "cell_index": null},
+        {"file": "dspy/adapters/utils.py", "start_line": 147, "end_line": 160, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_010",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which internal functions and methods does `SandboxLM._admit` call to validate requests?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`SandboxLM._admit` calls `SandboxLM._check`, `_refuse_host_files`, and `SandboxLM._check_request` in `dspy/primitives/facade.py`.",
+      "relevant_files": ["dspy/primitives/facade.py"],
+      "relevant_symbols": [
+        "SandboxLM._check",
+        "_refuse_host_files",
+        "SandboxLM._check_request"
+      ],
+      "evidence": [
+        {"file": "dspy/primitives/facade.py", "start_line": 211, "end_line": 217, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 731, "end_line": 745, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 242, "end_line": 260, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_011",
+      "repository": "dspy",
+      "split": "test",
+      "question": "What internal helpers does `eval_candidate_program` in `dspy/teleprompt/utils.py` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`eval_candidate_program` calls `create_minibatch` (`dspy/teleprompt/utils.py`) and `Prediction` (`dspy/primitives/prediction.py`).",
+      "relevant_files": [
+        "dspy/teleprompt/utils.py",
+        "dspy/primitives/prediction.py"
+      ],
+      "relevant_symbols": ["create_minibatch", "Prediction"],
+      "evidence": [
+        {"file": "dspy/teleprompt/utils.py", "start_line": 27, "end_line": 42, "cell_index": null},
+        {"file": "dspy/primitives/prediction.py", "start_line": 4, "end_line": 116, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_012",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which class and method does `bootstrap_trace_data` in `dspy/teleprompt/bootstrap_trace.py` invoke to run evaluation traces?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`bootstrap_trace_data` instantiates `Evaluate` and invokes `Evaluate.__call__` in `dspy/evaluate/evaluate.py`.",
+      "relevant_files": ["dspy/evaluate/evaluate.py"],
+      "relevant_symbols": ["Evaluate", "Evaluate.__call__"],
+      "evidence": [
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 64, "end_line": 314, "cell_index": null},
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 128, "end_line": 242, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_013",
+      "repository": "dspy",
+      "split": "test",
+      "question": "What internal helpers does `_LiteLLMConfig._arguments` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`_LiteLLMConfig._arguments` calls `validate_request`, `ConfigurationError`, `UnsupportedFeatureError`, and `request_kwargs`.",
+      "relevant_files": [
+        "dspy/clients/engines/base.py",
+        "dspy/_vendor/lm15/errors.py",
+        "dspy/clients/lm15_boundary.py"
+      ],
+      "relevant_symbols": [
+        "validate_request",
+        "ConfigurationError",
+        "UnsupportedFeatureError",
+        "request_kwargs"
+      ],
+      "evidence": [
+        {"file": "dspy/clients/engines/base.py", "start_line": 83, "end_line": 95, "cell_index": null},
+        {"file": "dspy/_vendor/lm15/errors.py", "start_line": 286, "end_line": 289, "cell_index": null},
+        {"file": "dspy/_vendor/lm15/errors.py", "start_line": 456, "end_line": 459, "cell_index": null},
+        {"file": "dspy/clients/lm15_boundary.py", "start_line": 92, "end_line": 115, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_014",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which helpers does `Type.serialize_model` in `dspy/adapters/types/base_type.py` invoke?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`Type.serialize_model` calls `Type.format`, `_is_part`, `TypeFormatError`, and `part_to_dict`.",
+      "relevant_files": [
+        "dspy/adapters/types/base_type.py",
+        "dspy/_vendor/lm15/types.py",
+        "dspy/_vendor/lm15/serde.py"
+      ],
+      "relevant_symbols": [
+        "Type.format",
+        "_is_part",
+        "TypeFormatError",
+        "part_to_dict"
+      ],
+      "evidence": [
+        {"file": "dspy/adapters/types/base_type.py", "start_line": 47, "end_line": 48, "cell_index": null},
+        {"file": "dspy/_vendor/lm15/types.py", "start_line": 858, "end_line": 860, "cell_index": null},
+        {"file": "dspy/adapters/types/base_type.py", "start_line": 21, "end_line": 22, "cell_index": null},
+        {"file": "dspy/_vendor/lm15/serde.py", "start_line": 167, "end_line": 229, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_015",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Which functions and methods call `ParallelExecutor.execute`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`ParallelExecutor.execute` is called by `Evaluate.__call__` (`dspy/evaluate/evaluate.py`), `Parallel.forward` (`dspy/predict/parallel.py`), and `scores` (`dspy/teleprompt/reanchor/calibrate.py`).",
+      "relevant_files": [
+        "dspy/evaluate/evaluate.py",
+        "dspy/predict/parallel.py",
+        "dspy/teleprompt/reanchor/calibrate.py"
+      ],
+      "relevant_symbols": [
+        "Evaluate.__call__",
+        "Parallel.forward",
+        "scores"
+      ],
+      "evidence": [
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 128, "end_line": 242, "cell_index": null},
+        {"file": "dspy/predict/parallel.py", "start_line": 77, "end_line": 124, "cell_index": null},
+        {"file": "dspy/teleprompt/reanchor/calibrate.py", "start_line": 89, "end_line": 103, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_016",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Where is `translate_field_type` called across DSPy adapters and modules?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`translate_field_type` is called inside `ChatAdapter.format_field_structure` (`chat_adapter.py`), `JSONAdapter.format_field_structure` (`json_adapter.py`), `XMLAdapter.format_field_structure` (`xml_adapter.py`), and `RLM._build_signatures` (`rlm.py`).",
+      "relevant_files": [
+        "dspy/adapters/chat_adapter.py",
+        "dspy/adapters/json_adapter.py",
+        "dspy/adapters/xml_adapter.py",
+        "dspy/predict/rlm.py"
+      ],
+      "relevant_symbols": [
+        "ChatAdapter.format_field_structure.format_signature_fields_for_instructions",
+        "JSONAdapter.format_field_structure.format_signature_fields_for_instructions",
+        "XMLAdapter.format_field_structure.format_field",
+        "RLM._build_signatures"
+      ],
+      "evidence": [
+        {"file": "dspy/adapters/chat_adapter.py", "start_line": 129, "end_line": 135, "cell_index": null},
+        {"file": "dspy/adapters/json_adapter.py", "start_line": 87, "end_line": 94, "cell_index": null},
+        {"file": "dspy/adapters/xml_adapter.py", "start_line": 78, "end_line": 92, "cell_index": null},
+        {"file": "dspy/predict/rlm.py", "start_line": 566, "end_line": 653, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_017",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which optimizers and evaluation helpers call `bootstrap_trace_data`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`bootstrap_trace_data` is called by `BootstrapFinetune.compile` (`bootstrap_finetune.py`), `evaluate_with_trace` (`gepa_flex_utils.py`), `DspyAdapter.evaluate` (`gepa_utils.py`), and `GRPO.compile` (`grpo.py`).",
+      "relevant_files": [
+        "dspy/teleprompt/bootstrap_finetune.py",
+        "dspy/teleprompt/gepa/gepa_flex_utils.py",
+        "dspy/teleprompt/gepa/gepa_utils.py",
+        "dspy/teleprompt/grpo.py"
+      ],
+      "relevant_symbols": [
+        "BootstrapFinetune.compile",
+        "evaluate_with_trace",
+        "DspyAdapter.evaluate",
+        "GRPO.compile"
+      ],
+      "evidence": [
+        {"file": "dspy/teleprompt/bootstrap_finetune.py", "start_line": 59, "end_line": 133, "cell_index": null},
+        {"file": "dspy/teleprompt/gepa/gepa_flex_utils.py", "start_line": 207, "end_line": 267, "cell_index": null},
+        {"file": "dspy/teleprompt/gepa/gepa_utils.py", "start_line": 225, "end_line": 299, "cell_index": null},
+        {"file": "dspy/teleprompt/grpo.py", "start_line": 236, "end_line": 613, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_018",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which methods call `eval_candidate_program` during prompt optimization?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`eval_candidate_program` is called by `BetterTogether._evaluate_on_valset` (`bettertogether.py`), `MIPROv2._optimize_prompt_parameters` (and its inner `objective`), and `MIPROv2._perform_full_evaluation` (`mipro_optimizer_v2.py`).",
+      "relevant_files": [
+        "dspy/teleprompt/bettertogether.py",
+        "dspy/teleprompt/mipro_optimizer_v2.py"
+      ],
+      "relevant_symbols": [
+        "BetterTogether._evaluate_on_valset",
+        "MIPROv2._optimize_prompt_parameters",
+        "MIPROv2._perform_full_evaluation"
+      ],
+      "evidence": [
+        {"file": "dspy/teleprompt/bettertogether.py", "start_line": 608, "end_line": 632, "cell_index": null},
+        {"file": "dspy/teleprompt/mipro_optimizer_v2.py", "start_line": 559, "end_line": 658, "cell_index": null},
+        {"file": "dspy/teleprompt/mipro_optimizer_v2.py", "start_line": 802, "end_line": 868, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_019",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which custom adapter types call `Type.serialize_model`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`Type.serialize_model` is called by `Audio.__str__` (`audio.py`), `Type._serialize` (`base_type.py`), `File.__str__` (`file.py`), and `Image.__str__` (`image.py`).",
+      "relevant_files": [
+        "dspy/adapters/types/audio.py",
+        "dspy/adapters/types/base_type.py",
+        "dspy/adapters/types/file.py",
+        "dspy/adapters/types/image.py"
+      ],
+      "relevant_symbols": [
+        "Audio.__str__",
+        "Type._serialize",
+        "File.__str__",
+        "Image.__str__"
+      ],
+      "evidence": [
+        {"file": "dspy/adapters/types/audio.py", "start_line": 158, "end_line": 159, "cell_index": null},
+        {"file": "dspy/adapters/types/base_type.py", "start_line": 82, "end_line": 85, "cell_index": null},
+        {"file": "dspy/adapters/types/file.py", "start_line": 98, "end_line": 99, "cell_index": null},
+        {"file": "dspy/adapters/types/image.py", "start_line": 133, "end_line": 134, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_020",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which methods in `SandboxLM` call `SandboxLM._admit`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`SandboxLM._admit` is called by `SandboxLM.__call__`, `SandboxLM.acall`, `SandboxLM.forward`, and `SandboxLM.aforward` in `dspy/primitives/facade.py`.",
+      "relevant_files": ["dspy/primitives/facade.py"],
+      "relevant_symbols": [
+        "SandboxLM.__call__",
+        "SandboxLM.acall",
+        "SandboxLM.forward",
+        "SandboxLM.aforward"
+      ],
+      "evidence": [
+        {"file": "dspy/primitives/facade.py", "start_line": 262, "end_line": 264, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 266, "end_line": 268, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 270, "end_line": 272, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 274, "end_line": 276, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_021",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which LiteLLM engine methods call `_LiteLLMConfig._arguments`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`_LiteLLMConfig._arguments` is called by `LiteLLMEngine.complete`, `LiteLLMEngine.stream`, `AsyncLiteLLMEngine.complete`, and `AsyncLiteLLMEngine.stream` in `dspy/clients/engines/litellm_engine.py`.",
+      "relevant_files": ["dspy/clients/engines/litellm_engine.py"],
+      "relevant_symbols": [
+        "LiteLLMEngine.complete",
+        "LiteLLMEngine.stream",
+        "AsyncLiteLLMEngine.complete",
+        "AsyncLiteLLMEngine.stream"
+      ],
+      "evidence": [
+        {"file": "dspy/clients/engines/litellm_engine.py", "start_line": 234, "end_line": 240, "cell_index": null},
+        {"file": "dspy/clients/engines/litellm_engine.py", "start_line": 242, "end_line": 257, "cell_index": null},
+        {"file": "dspy/clients/engines/litellm_engine.py", "start_line": 266, "end_line": 272, "cell_index": null},
+        {"file": "dspy/clients/engines/litellm_engine.py", "start_line": 274, "end_line": 290, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_022",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Where is the DSPy signature that assigns blame and prescribes concrete retry advice for failed module rollouts defined?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`OfferFeedback` is defined in `dspy/predict/refine.py`.",
+      "relevant_files": ["dspy/predict/refine.py"],
+      "relevant_symbols": ["OfferFeedback"],
+      "evidence": [
+        {"file": "dspy/predict/refine.py", "start_line": 14, "end_line": 37, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_023",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Which class in the GEPA trusted monitor tutorial bridges Inspect AI models with DSPy's `BaseLM` interface?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`DspyInspectLM` (backed by `InspectEngine` and `SyncInspectEngine`) in `docs/docs/tutorials/gepa_trusted_monitor/index.ipynb` (cell 32) subclasses `BaseLM` to wrap Inspect AI models.",
+      "relevant_files": ["docs/docs/tutorials/gepa_trusted_monitor/index.ipynb"],
+      "relevant_symbols": ["DspyInspectLM", "InspectEngine"],
+      "evidence": [
+        {"file": "docs/docs/tutorials/gepa_trusted_monitor/index.ipynb", "start_line": 61, "end_line": 112, "cell_index": 32}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_024",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which tutorial notebook defines a customer-service agent with flight booking, cancellation, and itinerary tools?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`docs/docs/tutorials/customer_service_agent/index.ipynb` defines `DSPyAirlineCustomerService` (cell 11) and tools `book_flight`, `cancel_itinerary`, `fetch_flight_info`, and `file_ticket` (cell 9).",
+      "relevant_files": ["docs/docs/tutorials/customer_service_agent/index.ipynb"],
+      "relevant_symbols": ["DSPyAirlineCustomerService", "book_flight"],
+      "evidence": [
+        {"file": "docs/docs/tutorials/customer_service_agent/index.ipynb", "start_line": 3, "end_line": 15, "cell_index": 11},
+        {"file": "docs/docs/tutorials/customer_service_agent/index.ipynb", "start_line": 45, "end_line": 55, "cell_index": 9}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_025",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which adapter runs a two-stage pipeline where a main model produces free-form reasoning and a second call parses structured fields?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`TwoStepAdapter` in `dspy/adapters/two_step_adapter.py` implements two-step formatting and extraction.",
+      "relevant_files": ["dspy/adapters/two_step_adapter.py"],
+      "relevant_symbols": ["TwoStepAdapter"],
+      "evidence": [
+        {"file": "dspy/adapters/two_step_adapter.py", "start_line": 22, "end_line": 231, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_026",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Where is the GRPO reinforcement learning optimizer for DSPy programs implemented?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`GRPO` (subclassing `FinetuneTeleprompter`) is implemented in `dspy/teleprompt/grpo.py`.",
+      "relevant_files": ["dspy/teleprompt/grpo.py"],
+      "relevant_symbols": ["GRPO"],
+      "evidence": [
+        {"file": "dspy/teleprompt/grpo.py", "start_line": 25, "end_line": 224, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_027",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which notebook function wraps tool execution with a timeout in the tool-use tutorial?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`wrap_function_with_timeout` in `docs/docs/tutorials/tool_use/index.ipynb` (cell 9) wraps tool functions with timeout enforcement.",
+      "relevant_files": ["docs/docs/tutorials/tool_use/index.ipynb"],
+      "relevant_symbols": ["wrap_function_with_timeout"],
+      "evidence": [
+        {"file": "docs/docs/tutorials/tool_use/index.ipynb", "start_line": 3, "end_line": 11, "cell_index": 9}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_028",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "What internal DSPy classes does `dspy/teleprompt/knn_fewshot.py` import?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`dspy/teleprompt/knn_fewshot.py` imports `Embedder`, `KNN`, `Example`, `BootstrapFewShot`, and `Teleprompter`.",
+      "relevant_files": ["dspy/teleprompt/knn_fewshot.py"],
+      "relevant_symbols": ["Embedder", "KNN", "Example", "BootstrapFewShot", "Teleprompter"],
+      "evidence": [
+        {"file": "dspy/teleprompt/knn_fewshot.py", "start_line": 1, "end_line": 8, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_029",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "What internal classes and helpers does `dspy/predict/chain_of_thought.py` import?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`dspy/predict/chain_of_thought.py` imports `dspy`, `Module`, `Signature`, and `ensure_signature`.",
+      "relevant_files": ["dspy/predict/chain_of_thought.py"],
+      "relevant_symbols": ["Module", "Signature", "ensure_signature"],
+      "evidence": [
+        {"file": "dspy/predict/chain_of_thought.py", "start_line": 1, "end_line": 7, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_030",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which modules import `Embedder` from `dspy/clients/embedding.py`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`Embedder` is imported by `dspy/__init__.py`, `dspy/clients/__init__.py`, `dspy/predict/knn.py`, and `dspy/teleprompt/knn_fewshot.py`.",
+      "relevant_files": [
+        "dspy/__init__.py",
+        "dspy/clients/__init__.py",
+        "dspy/predict/knn.py",
+        "dspy/teleprompt/knn_fewshot.py"
+      ],
+      "relevant_symbols": ["Embedder"],
+      "evidence": [
+        {"file": "dspy/__init__.py", "start_line": 1, "end_line": 7, "cell_index": null},
+        {"file": "dspy/clients/__init__.py", "start_line": 1, "end_line": 8, "cell_index": null},
+        {"file": "dspy/predict/knn.py", "start_line": 1, "end_line": 3, "cell_index": null},
+        {"file": "dspy/teleprompt/knn_fewshot.py", "start_line": 1, "end_line": 8, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_031",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which files import `make_signature`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`make_signature` is imported by `dspy/__init__.py`, `dspy/adapters/two_step_adapter.py`, `dspy/primitives/facade.py`, and `dspy/signatures/__init__.py`.",
+      "relevant_files": [
+        "dspy/__init__.py",
+        "dspy/adapters/two_step_adapter.py",
+        "dspy/primitives/facade.py",
+        "dspy/signatures/__init__.py"
+      ],
+      "relevant_symbols": ["make_signature"],
+      "evidence": [
+        {"file": "dspy/__init__.py", "start_line": 1, "end_line": 7, "cell_index": null},
+        {"file": "dspy/adapters/two_step_adapter.py", "start_line": 1, "end_line": 12, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 1, "end_line": 83, "cell_index": null},
+        {"file": "dspy/signatures/__init__.py", "start_line": 1, "end_line": 3, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_032",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which files import `resolve_interpreter_factory`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`resolve_interpreter_factory` is imported by `dspy/__init__.py`, `dspy/predict/rlm.py`, `dspy/primitives/__init__.py`, and `dspy/primitives/facade.py`.",
+      "relevant_files": [
+        "dspy/__init__.py",
+        "dspy/predict/rlm.py",
+        "dspy/primitives/__init__.py",
+        "dspy/primitives/facade.py"
+      ],
+      "relevant_symbols": ["resolve_interpreter_factory"],
+      "evidence": [
+        {"file": "dspy/__init__.py", "start_line": 1, "end_line": 7, "cell_index": null},
+        {"file": "dspy/predict/rlm.py", "start_line": 1, "end_line": 66, "cell_index": null},
+        {"file": "dspy/primitives/__init__.py", "start_line": 1, "end_line": 3, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 1, "end_line": 83, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_033",
+      "repository": "dspy",
+      "split": "test",
+      "question": "What internal symbols does `dspy/evaluate/evaluate.py` import?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`dspy/evaluate/evaluate.py` imports `dspy`, `Prediction`, `with_callbacks`, and `ParallelExecutor`.",
+      "relevant_files": ["dspy/evaluate/evaluate.py"],
+      "relevant_symbols": ["Prediction", "with_callbacks", "ParallelExecutor"],
+      "evidence": [
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 11, "end_line": 16, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_034",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Which classes across Python modules and tutorial notebooks inherit from `BaseLM`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`LM` (`dspy/clients/lm.py`), `SandboxLM` (`dspy/primitives/facade.py`), `HostLM` (`dspy/primitives/sandbox_guest.py`), `DummyLM` (`dspy/utils/dummies.py`), and `DspyInspectLM` (`docs/docs/tutorials/gepa_trusted_monitor/index.ipynb` cell 32) inherit from `BaseLM`.",
+      "relevant_files": [
+        "dspy/clients/lm.py",
+        "dspy/primitives/facade.py",
+        "dspy/primitives/sandbox_guest.py",
+        "dspy/utils/dummies.py",
+        "docs/docs/tutorials/gepa_trusted_monitor/index.ipynb"
+      ],
+      "relevant_symbols": ["LM", "SandboxLM", "HostLM", "DummyLM", "DspyInspectLM"],
+      "evidence": [
+        {"file": "dspy/clients/lm.py", "start_line": 144, "end_line": 343, "cell_index": null},
+        {"file": "dspy/primitives/facade.py", "start_line": 189, "end_line": 305, "cell_index": null},
+        {"file": "dspy/primitives/sandbox_guest.py", "start_line": 425, "end_line": 472, "cell_index": null},
+        {"file": "dspy/utils/dummies.py", "start_line": 16, "end_line": 124, "cell_index": null},
+        {"file": "docs/docs/tutorials/gepa_trusted_monitor/index.ipynb", "start_line": 61, "end_line": 112, "cell_index": 32}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_035",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Which classes inherit from `ChatAdapter`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`JSONAdapter` (`dspy/adapters/json_adapter.py`), `XMLAdapter` (`dspy/adapters/xml_adapter.py`), and `HostAdapter` (`dspy/primitives/sandbox_guest.py`) inherit from `ChatAdapter`.",
+      "relevant_files": [
+        "dspy/adapters/json_adapter.py",
+        "dspy/adapters/xml_adapter.py",
+        "dspy/primitives/sandbox_guest.py"
+      ],
+      "relevant_symbols": ["JSONAdapter", "XMLAdapter", "HostAdapter"],
+      "evidence": [
+        {"file": "dspy/adapters/json_adapter.py", "start_line": 43, "end_line": 197, "cell_index": null},
+        {"file": "dspy/adapters/xml_adapter.py", "start_line": 53, "end_line": 252, "cell_index": null},
+        {"file": "dspy/primitives/sandbox_guest.py", "start_line": 482, "end_line": 521, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_036",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which fine-tuning optimizers inherit from `FinetuneTeleprompter`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`BootstrapFinetune` (`dspy/teleprompt/bootstrap_finetune.py`) and `GRPO` (`dspy/teleprompt/grpo.py`) inherit from `FinetuneTeleprompter`.",
+      "relevant_files": [
+        "dspy/teleprompt/bootstrap_finetune.py",
+        "dspy/teleprompt/grpo.py"
+      ],
+      "relevant_symbols": ["BootstrapFinetune", "GRPO"],
+      "evidence": [
+        {"file": "dspy/teleprompt/bootstrap_finetune.py", "start_line": 35, "end_line": 192, "cell_index": null},
+        {"file": "dspy/teleprompt/grpo.py", "start_line": 25, "end_line": 224, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_037",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which classes inherit from `Provider` in `dspy/clients/provider.py`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`DatabricksProvider` (`dspy/clients/databricks.py`), `LocalProvider` (`dspy/clients/lm_local.py`), and `OpenAIProvider` (`dspy/clients/openai.py`) inherit from `Provider`.",
+      "relevant_files": [
+        "dspy/clients/databricks.py",
+        "dspy/clients/lm_local.py",
+        "dspy/clients/openai.py"
+      ],
+      "relevant_symbols": ["DatabricksProvider", "LocalProvider", "OpenAIProvider"],
+      "evidence": [
+        {"file": "dspy/clients/databricks.py", "start_line": 42, "end_line": 241, "cell_index": null},
+        {"file": "dspy/clients/lm_local.py", "start_line": 22, "end_line": 188, "cell_index": null},
+        {"file": "dspy/clients/openai.py", "start_line": 43, "end_line": 227, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_038",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which classes inherit from `Dataset` in `dspy/datasets/dataset.py`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`Colors` (`dspy/datasets/colors.py`), `DataLoader` (`dspy/datasets/dataloader.py`), and `HotPotQA` (`dspy/datasets/hotpotqa.py`) inherit from `Dataset`.",
+      "relevant_files": [
+        "dspy/datasets/colors.py",
+        "dspy/datasets/dataloader.py",
+        "dspy/datasets/hotpotqa.py"
+      ],
+      "relevant_symbols": ["Colors", "DataLoader", "HotPotQA"],
+      "evidence": [
+        {"file": "dspy/datasets/colors.py", "start_line": 147, "end_line": 174, "cell_index": null},
+        {"file": "dspy/datasets/dataloader.py", "start_line": 12, "end_line": 200, "cell_index": null},
+        {"file": "dspy/datasets/hotpotqa.py", "start_line": 6, "end_line": 67, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_039",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which classes subclass `Prediction` in DSPy?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`EvaluationResult` (`dspy/evaluate/evaluate.py`) and `ScoreWithFeedback` (`dspy/teleprompt/gepa/gepa_utils.py`) subclass `Prediction`.",
+      "relevant_files": [
+        "dspy/evaluate/evaluate.py",
+        "dspy/teleprompt/gepa/gepa_utils.py"
+      ],
+      "relevant_symbols": ["EvaluationResult", "ScoreWithFeedback"],
+      "evidence": [
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 48, "end_line": 61, "cell_index": null},
+        {"file": "dspy/teleprompt/gepa/gepa_utils.py", "start_line": 70, "end_line": 73, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_040",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "What methods are defined inside `ChainOfThought`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`ChainOfThought` defines `__init__`, `forward`, and `aforward` in `dspy/predict/chain_of_thought.py`.",
+      "relevant_files": ["dspy/predict/chain_of_thought.py"],
+      "relevant_symbols": [
+        "ChainOfThought.__init__",
+        "ChainOfThought.forward",
+        "ChainOfThought.aforward"
+      ],
+      "evidence": [
+        {"file": "dspy/predict/chain_of_thought.py", "start_line": 37, "end_line": 54, "cell_index": null},
+        {"file": "dspy/predict/chain_of_thought.py", "start_line": 56, "end_line": 57, "cell_index": null},
+        {"file": "dspy/predict/chain_of_thought.py", "start_line": 59, "end_line": 60, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_041",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "List the methods defined in `Teleprompter` in `dspy/teleprompt/teleprompt.py`.",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`Teleprompter` defines `__init__`, `__init_subclass__`, `compile`, and `get_params`.",
+      "relevant_files": ["dspy/teleprompt/teleprompt.py"],
+      "relevant_symbols": [
+        "Teleprompter.__init__",
+        "Teleprompter.__init_subclass__",
+        "Teleprompter.compile",
+        "Teleprompter.get_params"
+      ],
+      "evidence": [
+        {"file": "dspy/teleprompt/teleprompt.py", "start_line": 54, "end_line": 55, "cell_index": null},
+        {"file": "dspy/teleprompt/teleprompt.py", "start_line": 57, "end_line": 62, "cell_index": null},
+        {"file": "dspy/teleprompt/teleprompt.py", "start_line": 64, "end_line": 77, "cell_index": null},
+        {"file": "dspy/teleprompt/teleprompt.py", "start_line": 79, "end_line": 86, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_042",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which methods belong to `Evaluate` in `dspy/evaluate/evaluate.py`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`Evaluate` defines `__init__`, `__call__`, `_prepare_results_output`, `_construct_result_table`, and `_display_result_table`.",
+      "relevant_files": ["dspy/evaluate/evaluate.py"],
+      "relevant_symbols": [
+        "Evaluate.__init__",
+        "Evaluate.__call__",
+        "Evaluate._prepare_results_output",
+        "Evaluate._construct_result_table",
+        "Evaluate._display_result_table"
+      ],
+      "evidence": [
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 71, "end_line": 125, "cell_index": null},
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 128, "end_line": 242, "cell_index": null},
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 245, "end_line": 255, "cell_index": null},
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 257, "end_line": 279, "cell_index": null},
+        {"file": "dspy/evaluate/evaluate.py", "start_line": 281, "end_line": 314, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_043",
+      "repository": "dspy",
+      "split": "test",
+      "question": "What methods are defined inside `BestOfN`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`BestOfN` defines `__init__` and `forward` in `dspy/predict/best_of_n.py`.",
+      "relevant_files": ["dspy/predict/best_of_n.py"],
+      "relevant_symbols": ["BestOfN.__init__", "BestOfN.forward"],
+      "evidence": [
+        {"file": "dspy/predict/best_of_n.py", "start_line": 36, "end_line": 48, "cell_index": null},
+        {"file": "dspy/predict/best_of_n.py", "start_line": 50, "end_line": 83, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_044",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which methods are defined inside `KNN` in `dspy/predict/knn.py`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`KNN` defines `__init__` and `__call__` in `dspy/predict/knn.py`.",
+      "relevant_files": ["dspy/predict/knn.py"],
+      "relevant_symbols": ["KNN.__init__", "KNN.__call__"],
+      "evidence": [
+        {"file": "dspy/predict/knn.py", "start_line": 9, "end_line": 47, "cell_index": null},
+        {"file": "dspy/predict/knn.py", "start_line": 49, "end_line": 53, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_045",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Trace the 2-hop call chain from `Adapter.acall` to async LM execution in `dspy/clients/execution.py`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`Adapter.acall` (`dspy/adapters/base.py`) calls `BaseLM.acall` (`dspy/clients/base_lm.py`), which calls `aexecute` (`dspy/clients/execution.py`).",
+      "relevant_files": [
+        "dspy/clients/base_lm.py",
+        "dspy/clients/execution.py"
+      ],
+      "relevant_symbols": ["BaseLM.acall", "aexecute"],
+      "evidence": [
+        {"file": "dspy/clients/base_lm.py", "start_line": 212, "end_line": 229, "cell_index": null},
+        {"file": "dspy/clients/execution.py", "start_line": 518, "end_line": 545, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_046",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Starting from `ChatAdapter.format_field_description`, trace the 2-hop call chain that extracts custom types from annotations.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`ChatAdapter.format_field_description` calls `get_field_description_string` (`dspy/adapters/utils.py`), which calls `get_annotation_name` and `Type.extract_custom_type_from_annotation` (`dspy/adapters/types/base_type.py`).",
+      "relevant_files": [
+        "dspy/adapters/utils.py",
+        "dspy/adapters/types/base_type.py"
+      ],
+      "relevant_symbols": [
+        "get_field_description_string",
+        "get_annotation_name",
+        "Type.extract_custom_type_from_annotation"
+      ],
+      "evidence": [
+        {"file": "dspy/adapters/utils.py", "start_line": 300, "end_line": 317, "cell_index": null},
+        {"file": "dspy/adapters/utils.py", "start_line": 272, "end_line": 297, "cell_index": null},
+        {"file": "dspy/adapters/types/base_type.py", "start_line": 56, "end_line": 79, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_047",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Trace the 2-hop call chain from `ChatAdapter.format_finetune_data` through `prompt_to_openai_messages` to `request_kwargs`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`ChatAdapter.format_finetune_data` calls `prompt_to_openai_messages` (`dspy/adapters/base.py`), which calls `request_kwargs` (`dspy/clients/lm15_boundary.py`).",
+      "relevant_files": [
+        "dspy/adapters/base.py",
+        "dspy/clients/lm15_boundary.py"
+      ],
+      "relevant_symbols": ["prompt_to_openai_messages", "request_kwargs"],
+      "evidence": [
+        {"file": "dspy/adapters/base.py", "start_line": 86, "end_line": 95, "cell_index": null},
+        {"file": "dspy/clients/lm15_boundary.py", "start_line": 92, "end_line": 115, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_048",
+      "repository": "dspy",
+      "split": "test",
+      "question": "From `ChatAdapter.format_field_with_value`, trace the 2-hop call sequence that serializes JSON and formats tool calls.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`ChatAdapter.format_field_with_value` calls `format_field_value`, which invokes `_format_input_list_field_value`, `serialize_for_json`, and `format_tool_calls` in `dspy/adapters/utils.py`.",
+      "relevant_files": ["dspy/adapters/utils.py"],
+      "relevant_symbols": [
+        "format_field_value",
+        "_format_input_list_field_value",
+        "serialize_for_json",
+        "format_tool_calls"
+      ],
+      "evidence": [
+        {"file": "dspy/adapters/utils.py", "start_line": 115, "end_line": 144, "cell_index": null},
+        {"file": "dspy/adapters/utils.py", "start_line": 320, "end_line": 334, "cell_index": null},
+        {"file": "dspy/adapters/utils.py", "start_line": 74, "end_line": 98, "cell_index": null},
+        {"file": "dspy/adapters/utils.py", "start_line": 101, "end_line": 112, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_049",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Trace the 2-hop call path from `user_message` in `dspy/adapters/base.py` to `_values_from_payload`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`user_message` calls `parts_from_text`, which calls `_values_from_payload` in `dspy/adapters/types/base_type.py`.",
+      "relevant_files": ["dspy/adapters/types/base_type.py"],
+      "relevant_symbols": ["parts_from_text", "_values_from_payload"],
+      "evidence": [
+        {"file": "dspy/adapters/types/base_type.py", "start_line": 155, "end_line": 181, "cell_index": null},
+        {"file": "dspy/adapters/types/base_type.py", "start_line": 184, "end_line": 191, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_050",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Follow the 2-hop call chain from `ChatAdapter.__call__` to `StreamProgress`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`ChatAdapter.__call__` (`dspy/adapters/chat_adapter.py`) calls `adapter_fallback_scope`, which instantiates `StreamProgress` in `dspy/clients/call_context.py`.",
+      "relevant_files": ["dspy/clients/call_context.py"],
+      "relevant_symbols": ["adapter_fallback_scope", "StreamProgress"],
+      "evidence": [
+        {"file": "dspy/clients/call_context.py", "start_line": 17, "end_line": 23, "cell_index": null},
+        {"file": "dspy/clients/call_context.py", "start_line": 9, "end_line": 10, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_051",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Give an architectural overview of DSPy's core declarative programming primitives (`Module`, `Signature`, and `Predict`).",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "`Module` (`dspy/primitives/module.py`) is the base composable program class, `Signature` (`dspy/signatures/signature.py`) declares typed input/output fields and instructions, and `Predict` (`dspy/predict/predict.py`) executes LM calls against a signature.",
+      "relevant_files": [
+        "dspy/primitives/module.py",
+        "dspy/signatures/signature.py",
+        "dspy/predict/predict.py"
+      ],
+      "relevant_symbols": ["Module", "Signature", "Predict"],
+      "evidence": [
+        {"file": "dspy/primitives/module.py", "start_line": 42, "end_line": 241, "cell_index": null},
+        {"file": "dspy/signatures/signature.py", "start_line": 284, "end_line": 483, "cell_index": null},
+        {"file": "dspy/predict/predict.py", "start_line": 46, "end_line": 245, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_052",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Provide a high-level overview of DSPy's prompt and weight optimization layer (`Teleprompter`, `BootstrapFewShot`, and `MIPROv2`).",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "`Teleprompter` (`dspy/teleprompt/teleprompt.py`) defines the optimizer interface (`compile`), implemented by few-shot bootstrapping (`BootstrapFewShot` in `bootstrap.py`) and instruction/demo search (`MIPROv2` in `mipro_optimizer_v2.py`).",
+      "relevant_files": [
+        "dspy/teleprompt/teleprompt.py",
+        "dspy/teleprompt/bootstrap.py",
+        "dspy/teleprompt/mipro_optimizer_v2.py"
+      ],
+      "relevant_symbols": ["Teleprompter", "BootstrapFewShot", "MIPROv2"],
+      "evidence": [
+        {"file": "dspy/teleprompt/teleprompt.py", "start_line": 53, "end_line": 86, "cell_index": null},
+        {"file": "dspy/teleprompt/bootstrap.py", "start_line": 36, "end_line": 235, "cell_index": null},
+        {"file": "dspy/teleprompt/mipro_optimizer_v2.py", "start_line": 59, "end_line": 258, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_053",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Summarize the adapter hierarchy that translates DSPy signatures into LM prompts and structured outputs.",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "`Adapter` (`dspy/adapters/base.py`) is subclassed by `ChatAdapter` (`chat_adapter.py`) and `TwoStepAdapter` (`two_step_adapter.py`), with `JSONAdapter` (`json_adapter.py`) and `XMLAdapter` (`xml_adapter.py`) extending `ChatAdapter`.",
+      "relevant_files": [
+        "dspy/adapters/base.py",
+        "dspy/adapters/chat_adapter.py",
+        "dspy/adapters/json_adapter.py"
+      ],
+      "relevant_symbols": ["Adapter", "ChatAdapter", "JSONAdapter"],
+      "evidence": [
+        {"file": "dspy/adapters/base.py", "start_line": 98, "end_line": 297, "cell_index": null},
+        {"file": "dspy/adapters/chat_adapter.py", "start_line": 31, "end_line": 230, "cell_index": null},
+        {"file": "dspy/adapters/json_adapter.py", "start_line": 43, "end_line": 197, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "dspy_054",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "How does `SpeculativeTreeDraftDecoder.verify_draft_tokens` accelerate decoding in DSPy?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`SpeculativeTreeDraftDecoder` does not exist in DSPy).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "dspy_055",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "Which classes inherit from `CudaPagedKVCacheAllocator` in DSPy?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`CudaPagedKVCacheAllocator` does not exist in DSPy).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "dspy_056",
+      "repository": "dspy",
+      "split": "dev",
+      "question": "How does DSPy compute 3D protein backbone rigid-frame transformations from mmCIF crystal structures?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "DSPy is a declarative LM programming framework and does not compute 3D protein backbone rigid frames.",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "OUT_OF_SCOPE"
+    },
+    {
+      "id": "dspy_057",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which functions call `HyperbolicPoincareGraphEmbedder.project_tangent` in DSPy?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`HyperbolicPoincareGraphEmbedder` does not exist in DSPy).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "dspy_058",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Where is `DistributedTensorParallelMegatronEngine.all_reduce_logits` implemented in DSPy?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`DistributedTensorParallelMegatronEngine` does not exist in DSPy).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "dspy_059",
+      "repository": "dspy",
+      "split": "test",
+      "question": "How does DSPy synthesize 3D point clouds from multi-view stereo depth maps?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "DSPy does not implement 3D point cloud synthesis from stereo depth maps.",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "OUT_OF_SCOPE"
+    },
+    {
+      "id": "dspy_060",
+      "repository": "dspy",
+      "split": "test",
+      "question": "Which modules import `SparseFlashBlockMaskKernel` in DSPy?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`SparseFlashBlockMaskKernel` does not exist in DSPy).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    }
+  ]
+}

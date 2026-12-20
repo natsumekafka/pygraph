@@ -194,3 +194,34 @@ def test_vector_store_delete_collection_calls_client():
         store = vs_module.VectorStore(repo_name="myrepo", path="/tmp/x")
         store.delete_collection()
         client.delete_collection.assert_called_once_with(name="myrepo_chunks")
+
+
+def test_sanitize_collection_name_handles_special_chars_and_long_names():
+    from pygraph.indexing.vector_store import _sanitize_collection_name
+
+    assert _sanitize_collection_name("minGPT") == "minGPT_chunks"
+    assert _sanitize_collection_name("segment-anything") == "segment-anything_chunks"
+    sanitized = _sanitize_collection_name("my repo (v1)!")
+    assert sanitized == "my_repo_v1_chunks"
+    long_name = _sanitize_collection_name("a" * 80)
+    assert 3 <= len(long_name) <= 63
+    assert long_name.endswith("_chunks")
+
+
+def test_vector_store_warns_on_embedding_model_mismatch():
+    chroma_mod, client, collection = _mock_chromadb()
+    collection.count.return_value = 10
+    collection.metadata = {"hnsw:space": "cosine", "embedding_model": "old-embed-model"}
+    with (
+        patch.dict("sys.modules", {"chromadb": chroma_mod}),
+        patch("pygraph.indexing.vector_store.logger.warning") as mock_warn,
+    ):
+        from pygraph.indexing.vector_store import VectorStore
+
+        VectorStore(
+            repo_name="myrepo",
+            path="/tmp/x",
+            embedding_model="qwen3-embedding:0.6b",
+        )
+    mock_warn.assert_called_once()
+    assert "mismatch" in mock_warn.call_args[0][0].lower()

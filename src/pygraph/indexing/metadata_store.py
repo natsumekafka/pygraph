@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 from loguru import logger
 
 from pygraph.models import CodeChunk, Entity, EntityType
+
+_SQLITE_IN_BATCH_SIZE = 500
 
 _SCHEMA_SQL = """\
 CREATE TABLE IF NOT EXISTS chunks (
@@ -58,6 +62,12 @@ CREATE INDEX IF NOT EXISTS idx_entities_file     ON entities(repo_name, file_pat
 """
 
 
+def _chunked[T](items: Sequence[T], size: int = _SQLITE_IN_BATCH_SIZE) -> Iterator[Sequence[T]]:
+    """Yield slices of *items* sized safely below SQLite's variable limit (999)."""
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
 class MetadataStore:
     """
     Thin SQLite wrapper for storing chunk and entity metadata.
@@ -70,16 +80,43 @@ class MetadataStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._in_transaction = False
         self._init_schema()
         logger.debug(f"MetadataStore initialised at {self.db_path}")
 
     # ------------------------------------------------------------------
-    # Schema
+    # Schema & Transaction control
     # ------------------------------------------------------------------
 
     def _init_schema(self) -> None:
+        try:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=NORMAL")
+        except sqlite3.OperationalError:
+            pass
         self._conn.executescript(_SCHEMA_SQL)
         self._conn.commit()
+
+    def _maybe_commit(self) -> None:
+        if not self._in_transaction:
+            self._conn.commit()
+
+    @contextmanager
+    def transaction(self) -> Iterator[MetadataStore]:
+        """Group multiple write calls into a single atomic SQLite transaction."""
+        if self._in_transaction:
+            yield self
+            return
+        self._in_transaction = True
+        try:
+            self._conn.execute("BEGIN")
+            yield self
+            self._conn.commit()
+        except Exception:
+            self._conn.rollback()
+            raise
+        finally:
+            self._in_transaction = False
 
     # ------------------------------------------------------------------
     # Chunks
@@ -117,7 +154,7 @@ class MetadataStore:
             """,
             rows,
         )
-        self._conn.commit()
+        self._maybe_commit()
         logger.debug(f"Upserted {len(chunks)} chunks into SQLite")
 
     def get_chunk(self, chunk_id: str) -> CodeChunk | None:
@@ -130,7 +167,7 @@ class MetadataStore:
     def get_chunks_by_repo(self, repo_name: str) -> list[CodeChunk]:
         """Return all chunks for a given repo."""
         rows = self._conn.execute(
-            "SELECT * FROM chunks WHERE repo_name = ? ORDER BY file_path, start_line",
+            "SELECT * FROM chunks WHERE repo_name = ? ORDER BY file_path, start_line, id",
             (repo_name,),
         ).fetchall()
         return [_row_to_chunk(r) for r in rows]
@@ -141,26 +178,32 @@ class MetadataStore:
         """Return all chunks associated with any of *entity_ids* in *repo_name*."""
         if not entity_ids:
             return []
-        eid_list = list(entity_ids)
-        placeholders = ",".join("?" for _ in eid_list)
-        rows = self._conn.execute(
-            f"SELECT * FROM chunks WHERE repo_name = ? AND entity_id IN ({placeholders}) "
-            "ORDER BY file_path, start_line",
-            [repo_name, *eid_list],
-        ).fetchall()
-        return [_row_to_chunk(r) for r in rows]
+        eid_list = list(dict.fromkeys(entity_ids))
+        chunks: list[CodeChunk] = []
+        for batch in _chunked(eid_list):
+            placeholders = ",".join("?" for _ in batch)
+            rows = self._conn.execute(
+                f"SELECT * FROM chunks WHERE repo_name = ? AND entity_id IN ({placeholders})",
+                [repo_name, *batch],
+            ).fetchall()
+            chunks.extend(_row_to_chunk(r) for r in rows)
+        chunks.sort(key=lambda c: (c.file_path, c.line_start, c.id))
+        return chunks
 
     def get_chunk_ids_by_files(self, repo_name: str, file_paths: set[str]) -> set[str]:
         """Return chunk IDs belonging to *file_paths* in *repo_name*."""
         if not file_paths:
             return set()
         fp_list = list(file_paths)
-        placeholders = ",".join("?" for _ in fp_list)
-        rows = self._conn.execute(
-            f"SELECT id FROM chunks WHERE repo_name = ? AND file_path IN ({placeholders})",
-            [repo_name, *fp_list],
-        ).fetchall()
-        return {r["id"] for r in rows}
+        out: set[str] = set()
+        for batch in _chunked(fp_list):
+            placeholders = ",".join("?" for _ in batch)
+            rows = self._conn.execute(
+                f"SELECT id FROM chunks WHERE repo_name = ? AND file_path IN ({placeholders})",
+                [repo_name, *batch],
+            ).fetchall()
+            out.update(r["id"] for r in rows)
+        return out
 
     def get_chunk_hashes_by_repo(self, repo_name: str) -> dict[str, str]:
         """Return ``{chunk_id: content_hash}`` for all chunks in *repo_name*."""
@@ -171,24 +214,27 @@ class MetadataStore:
         return {r["id"]: r["file_hash"] for r in rows}
 
     def delete_chunks_by_ids(self, chunk_ids: list[str] | set[str]) -> int:
-        """Delete specific chunks by ID. Returns number of deleted rows."""
+        """Delete specific chunks by ID in safe SQLite batches. Returns deleted row count."""
         if not chunk_ids:
             return 0
         id_list = list(chunk_ids)
-        placeholders = ",".join("?" for _ in id_list)
-        cur = self._conn.execute(
-            f"DELETE FROM chunks WHERE id IN ({placeholders})",
-            id_list,
-        )
-        self._conn.commit()
-        return cur.rowcount
+        total_deleted = 0
+        for batch in _chunked(id_list):
+            placeholders = ",".join("?" for _ in batch)
+            cur = self._conn.execute(
+                f"DELETE FROM chunks WHERE id IN ({placeholders})",
+                list(batch),
+            )
+            total_deleted += cur.rowcount
+        self._maybe_commit()
+        return total_deleted
 
     def delete_chunks_by_repo(self, repo_name: str) -> int:
         """Delete all chunks for a repo. Returns number of deleted rows."""
         cur = self._conn.execute(
             "DELETE FROM chunks WHERE repo_name = ?", (repo_name,)
         )
-        self._conn.commit()
+        self._maybe_commit()
         logger.info(f"Deleted {cur.rowcount} chunks for repo={repo_name!r}")
         return cur.rowcount
 
@@ -217,7 +263,7 @@ class MetadataStore:
                     e.line_start,
                     e.line_end,
                     e.docstring,
-                    e.source_code,
+                    "",  # Avoid duplicating full chunk source_code in write-only entities table
                     e.repo_name,
                     json.dumps(meta),
                     now,
@@ -232,27 +278,30 @@ class MetadataStore:
             """,
             rows,
         )
-        self._conn.commit()
+        self._maybe_commit()
 
     def delete_entities_by_files(self, repo_name: str, file_paths: set[str]) -> int:
         """Delete entities belonging to *file_paths* in *repo_name*."""
         if not file_paths:
             return 0
         fp_list = list(file_paths)
-        placeholders = ",".join("?" for _ in fp_list)
-        cur = self._conn.execute(
-            f"DELETE FROM entities WHERE repo_name = ? AND file_path IN ({placeholders})",
-            [repo_name, *fp_list],
-        )
-        self._conn.commit()
-        return cur.rowcount
+        total_deleted = 0
+        for batch in _chunked(fp_list):
+            placeholders = ",".join("?" for _ in batch)
+            cur = self._conn.execute(
+                f"DELETE FROM entities WHERE repo_name = ? AND file_path IN ({placeholders})",
+                [repo_name, *batch],
+            )
+            total_deleted += cur.rowcount
+        self._maybe_commit()
+        return total_deleted
 
     def delete_entities_by_repo(self, repo_name: str) -> int:
         """Delete all entities for a repo."""
         cur = self._conn.execute(
             "DELETE FROM entities WHERE repo_name = ?", (repo_name,)
         )
-        self._conn.commit()
+        self._maybe_commit()
         return cur.rowcount
 
     # ------------------------------------------------------------------
@@ -292,25 +341,28 @@ class MetadataStore:
             """,
             rows,
         )
-        self._conn.commit()
+        self._maybe_commit()
 
     def delete_file_hashes(self, repo_name: str, file_paths: set[str]) -> int:
         """Delete file hash records for specific deleted files in a repo."""
         if not file_paths:
             return 0
         fp_list = list(file_paths)
-        placeholders = ",".join("?" for _ in fp_list)
-        cur = self._conn.execute(
-            f"DELETE FROM indexed_files WHERE repo_name = ? AND file_path IN ({placeholders})",
-            [repo_name, *fp_list],
-        )
-        self._conn.commit()
-        return cur.rowcount
+        total_deleted = 0
+        for batch in _chunked(fp_list):
+            placeholders = ",".join("?" for _ in batch)
+            cur = self._conn.execute(
+                f"DELETE FROM indexed_files WHERE repo_name = ? AND file_path IN ({placeholders})",
+                [repo_name, *batch],
+            )
+            total_deleted += cur.rowcount
+        self._maybe_commit()
+        return total_deleted
 
     def delete_file_hashes_by_repo(self, repo_name: str) -> None:
         """Clear file hash records for a repo (used on reset)."""
         self._conn.execute("DELETE FROM indexed_files WHERE repo_name = ?", (repo_name,))
-        self._conn.commit()
+        self._maybe_commit()
 
     def get_indexed_chunk_ids(self, repo_name: str) -> set[str]:
         """Return set of chunk IDs already indexed for a repo."""
@@ -344,7 +396,8 @@ def _now() -> str:
 
 def _row_to_chunk(row: sqlite3.Row) -> CodeChunk:
     meta = json.loads(row["metadata_json"])
-    cell_index = meta.get("cell_index") if isinstance(meta.get("cell_index"), int) else None
+    raw_cell = meta.get("cell_index")
+    cell_index = raw_cell if isinstance(raw_cell, int) and not isinstance(raw_cell, bool) else None
     return CodeChunk(
         id=row["id"],
         entity_id=row["entity_id"],

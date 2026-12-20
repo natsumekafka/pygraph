@@ -1,0 +1,1275 @@
+{
+  "dataset_name": "cogvideo_benchmark_v1",
+  "version": "1.0",
+  "repository": "CogVideo",
+  "commit": "7a1af71",
+  "domain": "Video Diffusion (Generative)",
+  "description": "60 English benchmark questions (20 dev / 40 test) grounded in THUDM's CogVideoX (ICLR 2025) repository, independently verified against raw source ASTs and SQLite chunks.",
+  "questions": [
+    {
+      "id": "cogvideo_001",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "How does `EDMDiscretization.get_sigmas` generate the noise schedule for diffusion sampling?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It creates a linear `ramp` from 0 to 1 of length `n`, interpolates between `sigma_max ** (1 / rho)` and `sigma_min ** (1 / rho)`, and raises the result to the power `rho`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/discretizer.py"],
+      "relevant_symbols": ["EDMDiscretization.get_sigmas"],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/discretizer.py", "start_line": 38, "end_line": 43, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_002",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "How does `BucketSampler.__iter__` group video samples by resolution and yield batches?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It reads `(num_frames, height, width)` from each item's `video_metadata`, appends the item to `self.buckets[(f, h, w)]`, yields (and optionally shuffles) the bucket once it reaches `batch_size`, and after the loop yields remaining non-empty buckets unless `drop_last` is True.",
+      "relevant_files": ["finetune/datasets/bucket_sampler.py"],
+      "relevant_symbols": ["BucketSampler.__iter__"],
+      "evidence": [
+        {"file": "finetune/datasets/bucket_sampler.py", "start_line": 52, "end_line": 79, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_003",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Explain how `ZeroSNRDDPMDiscretization.get_sigmas` rescales `alphas_cumprod` to enforce zero terminal SNR and optional post-shift.",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It takes the square root of `alphas_cumprod`, subtracts `alphas_cumprod_sqrt[-1]` and rescales by `alphas_cumprod_sqrt_0 / (alphas_cumprod_sqrt_0 - alphas_cumprod_sqrt_T)` so the final timestep reaches zero SNR, applies optional `post_shift` with `shift_scale`, and flips the tensor.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/discretizer.py"],
+      "relevant_symbols": ["ZeroSNRDDPMDiscretization.get_sigmas"],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/discretizer.py", "start_line": 106, "end_line": 135, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_004",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "How does `AdaLNMixin.__init__` construct adaptive LayerNorm modulations and optional QK LayerNorms across DiT layers?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It builds a `nn.ModuleList` of `num_layers` sequential `SiLU -> Linear(time_embed_dim, 12 * hidden_size)` modulation heads (6 for video tokens and 6 for text tokens), and when `qk_ln` is True creates per-layer `query_layernorm_list` and `key_layernorm_list`.",
+      "relevant_files": ["sat/dit_video_concat.py"],
+      "relevant_symbols": ["AdaLNMixin.__init__"],
+      "evidence": [
+        {"file": "sat/dit_video_concat.py", "start_line": 509, "end_line": 543, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_005",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "How does `LegacyDDPMDiscretization` convert linear beta schedules into descending sigma values?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "In `__init__` it builds a linear beta schedule via `make_beta_schedule` and computes `alphas_cumprod = np.cumprod(1 - betas)`; `get_sigmas` subsamples timesteps, computes `((1 - alphas_cumprod) / alphas_cumprod) ** 0.5`, and flips the vector.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/discretizer.py"],
+      "relevant_symbols": ["LegacyDDPMDiscretization"],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/discretizer.py", "start_line": 46, "end_line": 73, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_006",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "What does `AdaLNMixin.layer_forward` do to modulate text and image hidden states separately?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "It splits `hidden_states` into `text_hidden_states` (`:text_length`) and `img_hidden_states` (`text_length:`), chunks the 12-part `adaLN_modulation(emb)` output into separate shift/scale/gate parameters for video MSA/MLP and text MSA/MLP, and applies them around attention and MLP layers.",
+      "relevant_files": ["sat/dit_video_concat.py"],
+      "relevant_symbols": ["AdaLNMixin.layer_forward"],
+      "evidence": [
+        {"file": "sat/dit_video_concat.py", "start_line": 545, "end_line": 620, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_007",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "How does `OverrideAttnProcessors` temporarily swap attention processors during DDIM inversion?",
+      "language": "en",
+      "query_type": "SEMANTIC",
+      "expected_answer": "`OverrideAttnProcessors` is a context manager in `inference/ddim_inversion.py` whose `__enter__` backs up `transformer.attn_processors` and sets new processors, and whose `__exit__` restores the original processors.",
+      "relevant_files": ["inference/ddim_inversion.py"],
+      "relevant_symbols": ["OverrideAttnProcessors"],
+      "evidence": [
+        {"file": "inference/ddim_inversion.py", "start_line": 246, "end_line": 260, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_008",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Which functions and methods does `EDMSampler.sampler_step` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`EDMSampler.sampler_step` calls `append_dims`, `BaseDiffusionSampler.denoise`, `to_d`, and `SingleStepDiffusionSampler.euler_step`.",
+      "relevant_files": [
+        "sat/sgm/util.py",
+        "sat/sgm/modules/diffusionmodules/sampling.py",
+        "sat/sgm/modules/diffusionmodules/sampling_utils.py"
+      ],
+      "relevant_symbols": [
+        "append_dims",
+        "BaseDiffusionSampler.denoise",
+        "to_d",
+        "SingleStepDiffusionSampler.euler_step"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/util.py", "start_line": 280, "end_line": 285, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 58, "end_line": 61, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling_utils.py", "start_line": 146, "end_line": 147, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 82, "end_line": 83, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_009",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "What dataset loading utilities does `BaseI2VDataset.__init__` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`BaseI2VDataset.__init__` calls `load_prompts`, `load_videos`, `load_images`, and `load_images_from_videos` from `finetune/datasets/utils.py`.",
+      "relevant_files": ["finetune/datasets/utils.py"],
+      "relevant_symbols": [
+        "load_prompts",
+        "load_videos",
+        "load_images",
+        "load_images_from_videos"
+      ],
+      "evidence": [
+        {"file": "finetune/datasets/utils.py", "start_line": 20, "end_line": 22, "cell_index": null},
+        {"file": "finetune/datasets/utils.py", "start_line": 25, "end_line": 29, "cell_index": null},
+        {"file": "finetune/datasets/utils.py", "start_line": 32, "end_line": 36, "cell_index": null},
+        {"file": "finetune/datasets/utils.py", "start_line": 39, "end_line": 67, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_010",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which attention block classes can `make_attn` in `sat/sgm/modules/diffusionmodules/model.py` instantiate?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`make_attn` calls `AttnBlock`, `MemoryEfficientAttnBlock`, `MemoryEfficientCrossAttentionWrapper`, and `LinAttnBlock`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/model.py"],
+      "relevant_symbols": [
+        "AttnBlock",
+        "MemoryEfficientAttnBlock",
+        "MemoryEfficientCrossAttentionWrapper",
+        "LinAttnBlock"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/model.py", "start_line": 154, "end_line": 186, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/model.py", "start_line": 189, "end_line": 242, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/model.py", "start_line": 245, "end_line": 251, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/model.py", "start_line": 147, "end_line": 151, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_011",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "What internal functions and classes does `ddim_inversion` in `inference/ddim_inversion.py` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`ddim_inversion` calls `get_video_frames`, `encode_video_frames`, `sample`, `OverrideAttnProcessors`, and `export_latents_to_video`.",
+      "relevant_files": ["inference/ddim_inversion.py"],
+      "relevant_symbols": [
+        "get_video_frames",
+        "encode_video_frames",
+        "sample",
+        "OverrideAttnProcessors",
+        "export_latents_to_video"
+      ],
+      "evidence": [
+        {"file": "inference/ddim_inversion.py", "start_line": 263, "end_line": 300, "cell_index": null},
+        {"file": "inference/ddim_inversion.py", "start_line": 303, "end_line": 309, "cell_index": null},
+        {"file": "inference/ddim_inversion.py", "start_line": 321, "end_line": 452, "cell_index": null},
+        {"file": "inference/ddim_inversion.py", "start_line": 246, "end_line": 260, "cell_index": null},
+        {"file": "inference/ddim_inversion.py", "start_line": 312, "end_line": 317, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_012",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which methods and utilities does `AutoencodingEngine.__init__` in `sat/sgm/models/autoencoder.py` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`AutoencodingEngine.__init__` calls `AbstractAutoencoder.__init__`, `instantiate_from_config`, `default`, and `AbstractAutoencoder.apply_ckpt`.",
+      "relevant_files": [
+        "sat/sgm/models/autoencoder.py",
+        "sat/sgm/util.py"
+      ],
+      "relevant_symbols": [
+        "AbstractAutoencoder.__init__",
+        "instantiate_from_config",
+        "default",
+        "AbstractAutoencoder.apply_ckpt"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 41, "end_line": 59, "cell_index": null},
+        {"file": "sat/sgm/util.py", "start_line": 256, "end_line": 263, "cell_index": null},
+        {"file": "sat/sgm/util.py", "start_line": 235, "end_line": 238, "cell_index": null},
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 61, "end_line": 70, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_013",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "What methods and helpers does `VPSDEDPMPP2MSampler.sampler_step` invoke?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`VPSDEDPMPP2MSampler.sampler_step` calls `VideoDDIMSampler.denoise`, `VPSDEDPMPP2MSampler.get_variables`, `append_dims`, and `VPSDEDPMPP2MSampler.get_mult`.",
+      "relevant_files": [
+        "sat/sgm/modules/diffusionmodules/sampling.py",
+        "sat/sgm/util.py"
+      ],
+      "relevant_symbols": [
+        "VideoDDIMSampler.denoise",
+        "VPSDEDPMPP2MSampler.get_variables",
+        "append_dims",
+        "VPSDEDPMPP2MSampler.get_mult"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 516, "end_line": 556, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 688, "end_line": 704, "cell_index": null},
+        {"file": "sat/sgm/util.py", "start_line": 280, "end_line": 285, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 706, "end_line": 717, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_014",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which helpers does `AncestralSampler.ancestral_euler_step` call?",
+      "language": "en",
+      "query_type": "CALLS_OUT",
+      "expected_answer": "`AncestralSampler.ancestral_euler_step` calls `to_d`, `append_dims`, and `SingleStepDiffusionSampler.euler_step`.",
+      "relevant_files": [
+        "sat/sgm/modules/diffusionmodules/sampling_utils.py",
+        "sat/sgm/util.py",
+        "sat/sgm/modules/diffusionmodules/sampling.py"
+      ],
+      "relevant_symbols": [
+        "to_d",
+        "append_dims",
+        "SingleStepDiffusionSampler.euler_step"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling_utils.py", "start_line": 146, "end_line": 147, "cell_index": null},
+        {"file": "sat/sgm/util.py", "start_line": 280, "end_line": 285, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 82, "end_line": 83, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_015",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Which methods call `EDMSampler.sampler_step`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`EDMSampler.sampler_step` is called by `EDMSampler.__call__` and `SdeditEDMSampler.__call__` in `sat/sgm/modules/diffusionmodules/sampling.py`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/sampling.py"],
+      "relevant_symbols": [
+        "EDMSampler.__call__",
+        "SdeditEDMSampler.__call__"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 109, "end_line": 128, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 454, "end_line": 487, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_016",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Which subclass initializers call `BaseI2VDataset.__init__`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`BaseI2VDataset.__init__` is called by `I2VDatasetWithResize.__init__` and `I2VDatasetWithBuckets.__init__` in `finetune/datasets/i2v_dataset.py`.",
+      "relevant_files": ["finetune/datasets/i2v_dataset.py"],
+      "relevant_symbols": [
+        "I2VDatasetWithResize.__init__",
+        "I2VDatasetWithBuckets.__init__"
+      ],
+      "evidence": [
+        {"file": "finetune/datasets/i2v_dataset.py", "start_line": 251, "end_line": 261, "cell_index": null},
+        {"file": "finetune/datasets/i2v_dataset.py", "start_line": 289, "end_line": 311, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_017",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which 3D VAE modules call `ContextParallelCausalConv3d.forward`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`ContextParallelCausalConv3d.forward` is called by `SpatialNorm3D.forward`, `ContextParallelResnetBlock3D.forward`, `ContextParallelEncoder3D.forward`, and `ContextParallelDecoder3D.forward` in `sat/vae_modules/cp_enc_dec.py`.",
+      "relevant_files": ["sat/vae_modules/cp_enc_dec.py"],
+      "relevant_symbols": [
+        "SpatialNorm3D.forward",
+        "ContextParallelResnetBlock3D.forward",
+        "ContextParallelEncoder3D.forward",
+        "ContextParallelDecoder3D.forward"
+      ],
+      "evidence": [
+        {"file": "sat/vae_modules/cp_enc_dec.py", "start_line": 471, "end_line": 502, "cell_index": null},
+        {"file": "sat/vae_modules/cp_enc_dec.py", "start_line": 700, "end_line": 729, "cell_index": null},
+        {"file": "sat/vae_modules/cp_enc_dec.py", "start_line": 826, "end_line": 854, "cell_index": null},
+        {"file": "sat/vae_modules/cp_enc_dec.py", "start_line": 971, "end_line": 1008, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_018",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which video samplers call `VideoDDIMSampler.prepare_sampling_loop`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`VideoDDIMSampler.prepare_sampling_loop` is called by `VideoDDIMSampler.__call__`, `VPSDEDPMPP2MSampler.__call__`, `VPODEDPMPP2MSampler.__call__`, and `VideoDDPMSampler.__call__` in `sat/sgm/modules/diffusionmodules/sampling.py`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/sampling.py"],
+      "relevant_symbols": [
+        "VideoDDIMSampler.__call__",
+        "VPSDEDPMPP2MSampler.__call__",
+        "VPODEDPMPP2MSampler.__call__",
+        "VideoDDPMSampler.__call__"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 591, "end_line": 613, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 775, "end_line": 814, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 890, "end_line": 910, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 948, "end_line": 964, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_019",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which sampler methods call `to_d` in `sat/sgm/modules/diffusionmodules/sampling.py`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`to_d` is called by `EDMSampler.sampler_step`, `DDIMSampler.sampler_step`, `AncestralSampler.ancestral_euler_step`, `LinearMultistepSampler.__call__`, and `HeunEDMSampler.possible_correction_step`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/sampling.py"],
+      "relevant_symbols": [
+        "EDMSampler.sampler_step",
+        "DDIMSampler.sampler_step",
+        "AncestralSampler.ancestral_euler_step",
+        "LinearMultistepSampler.__call__",
+        "HeunEDMSampler.possible_correction_step"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 95, "end_line": 107, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 137, "end_line": 145, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 172, "end_line": 176, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 213, "end_line": 230, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 239, "end_line": 250, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_020",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which checkpoint conversion functions call `get_fp32_state_dict_from_zero_checkpoint`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`get_fp32_state_dict_from_zero_checkpoint` is called by `convert_zero_checkpoint_to_fp32_state_dict`, `load_state_dict_from_zero_checkpoint`, and `convert_zero_checkpoint_to_bf16_state_dict` in `tools/convert_weight_deepspeed2hf.py`.",
+      "relevant_files": ["tools/convert_weight_deepspeed2hf.py"],
+      "relevant_symbols": [
+        "convert_zero_checkpoint_to_fp32_state_dict",
+        "load_state_dict_from_zero_checkpoint",
+        "convert_zero_checkpoint_to_bf16_state_dict"
+      ],
+      "evidence": [
+        {"file": "tools/convert_weight_deepspeed2hf.py", "start_line": 659, "end_line": 748, "cell_index": null},
+        {"file": "tools/convert_weight_deepspeed2hf.py", "start_line": 751, "end_line": 787, "cell_index": null},
+        {"file": "tools/convert_weight_deepspeed2hf.py", "start_line": 790, "end_line": 875, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_021",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which autoencoder subclasses call `AutoencodingEngine.__init__` in `sat/sgm/models/autoencoder.py`?",
+      "language": "en",
+      "query_type": "CALLED_BY",
+      "expected_answer": "`AutoencodingEngine.__init__` is called by `AutoencodingEngineLegacy.__init__` and `VideoAutoencodingEngine.__init__` in `sat/sgm/models/autoencoder.py`.",
+      "relevant_files": ["sat/sgm/models/autoencoder.py"],
+      "relevant_symbols": [
+        "AutoencodingEngineLegacy.__init__",
+        "VideoAutoencodingEngine.__init__"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 437, "end_line": 461, "cell_index": null},
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 522, "end_line": 534, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_022",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Where is the context-parallel 3D causal convolution layer used across the video VAE implemented?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`ContextParallelCausalConv3d` is implemented in `sat/vae_modules/cp_enc_dec.py`.",
+      "relevant_files": ["sat/vae_modules/cp_enc_dec.py"],
+      "relevant_symbols": ["ContextParallelCausalConv3d"],
+      "evidence": [
+        {"file": "sat/vae_modules/cp_enc_dec.py", "start_line": 339, "end_line": 408, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_023",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Which sampler groups 3D video training examples by frame count, height, and width buckets?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`BucketSampler` in `finetune/datasets/bucket_sampler.py` groups 3D video data by `(num_frames, height, width)` buckets.",
+      "relevant_files": ["finetune/datasets/bucket_sampler.py"],
+      "relevant_symbols": ["BucketSampler"],
+      "evidence": [
+        {"file": "finetune/datasets/bucket_sampler.py", "start_line": 10, "end_line": 79, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_024",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which custom attention processor class enables DDIM inversion for CogVideoX?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`CogVideoXAttnProcessor2_0ForDDIMInversion` in `inference/ddim_inversion.py` implements custom attention calculation for DDIM inversion.",
+      "relevant_files": ["inference/ddim_inversion.py"],
+      "relevant_symbols": ["CogVideoXAttnProcessor2_0ForDDIMInversion"],
+      "evidence": [
+        {"file": "inference/ddim_inversion.py", "start_line": 118, "end_line": 243, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_025",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which helper dynamically instantiates a Python class from a dotted target string inside a config dictionary?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`instantiate_from_config` (backed by `get_obj_from_str`) in `sat/sgm/util.py` dynamically imports and instantiates configured modules.",
+      "relevant_files": ["sat/sgm/util.py"],
+      "relevant_symbols": ["instantiate_from_config", "get_obj_from_str"],
+      "evidence": [
+        {"file": "sat/sgm/util.py", "start_line": 256, "end_line": 263, "cell_index": null},
+        {"file": "sat/sgm/util.py", "start_line": 266, "end_line": 273, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_026",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Where is the Laplacian pyramid perceptual loss used by RIFE frame interpolation implemented?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`LapLoss.forward` and `laplacian_pyramid` in `inference/gradio_composite_demo/rife/laplacian.py` implement the Laplacian pyramid loss.",
+      "relevant_files": ["inference/gradio_composite_demo/rife/laplacian.py"],
+      "relevant_symbols": ["LapLoss.forward", "laplacian_pyramid"],
+      "evidence": [
+        {"file": "inference/gradio_composite_demo/rife/laplacian.py", "start_line": 70, "end_line": 77, "cell_index": null},
+        {"file": "inference/gradio_composite_demo/rife/laplacian.py", "start_line": 51, "end_line": 61, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_027",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which utility reports GPU memory statistics in gigabytes during CogVideoX fine-tuning and validation?",
+      "language": "en",
+      "query_type": "IMPLICIT_STRUCTURAL",
+      "expected_answer": "`get_memory_statistics` (calling `bytes_to_gigabytes`) in `finetune/utils/memory_utils.py` collects and converts memory usage statistics.",
+      "relevant_files": ["finetune/utils/memory_utils.py"],
+      "relevant_symbols": ["get_memory_statistics", "bytes_to_gigabytes"],
+      "evidence": [
+        {"file": "finetune/utils/memory_utils.py", "start_line": 13, "end_line": 37, "cell_index": null},
+        {"file": "finetune/utils/memory_utils.py", "start_line": 40, "end_line": 42, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_028",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "What internal symbols does `finetune/models/cogvideox_i2v/lora_trainer.py` import?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`finetune/models/cogvideox_i2v/lora_trainer.py` imports `register`, `Components`, `Trainer`, and `unwrap_model`.",
+      "relevant_files": ["finetune/models/cogvideox_i2v/lora_trainer.py"],
+      "relevant_symbols": ["register", "Components", "Trainer", "unwrap_model"],
+      "evidence": [
+        {"file": "finetune/models/cogvideox_i2v/lora_trainer.py", "start_line": 1, "end_line": 20, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_029",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "What dataset and sampler classes are imported by `finetune/datasets/__init__.py`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`finetune/datasets/__init__.py` imports `BucketSampler`, `I2VDatasetWithBuckets`, `I2VDatasetWithResize`, `T2VDatasetWithBuckets`, and `T2VDatasetWithResize`.",
+      "relevant_files": ["finetune/datasets/__init__.py"],
+      "relevant_symbols": [
+        "BucketSampler",
+        "I2VDatasetWithBuckets",
+        "I2VDatasetWithResize",
+        "T2VDatasetWithBuckets",
+        "T2VDatasetWithResize"
+      ],
+      "evidence": [
+        {"file": "finetune/datasets/__init__.py", "start_line": 1, "end_line": 3, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_030",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which modules import `Components` from `finetune/schemas/components.py`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`Components` is imported by `finetune/models/cogvideox_i2v/lora_trainer.py`, `finetune/models/cogvideox_t2v/lora_trainer.py`, `finetune/schemas/__init__.py`, and `finetune/trainer.py`.",
+      "relevant_files": [
+        "finetune/models/cogvideox_i2v/lora_trainer.py",
+        "finetune/models/cogvideox_t2v/lora_trainer.py",
+        "finetune/schemas/__init__.py",
+        "finetune/trainer.py"
+      ],
+      "relevant_symbols": ["Components"],
+      "evidence": [
+        {"file": "finetune/models/cogvideox_i2v/lora_trainer.py", "start_line": 1, "end_line": 20, "cell_index": null},
+        {"file": "finetune/models/cogvideox_t2v/lora_trainer.py", "start_line": 1, "end_line": 19, "cell_index": null},
+        {"file": "finetune/schemas/__init__.py", "start_line": 1, "end_line": 3, "cell_index": null},
+        {"file": "finetune/trainer.py", "start_line": 1, "end_line": 50, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_031",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which files import `LPIPS` in the `sat/sgm` package?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`LPIPS` is imported by `sat/sgm/modules/autoencoding/losses/discriminator_loss.py`, `sat/sgm/modules/autoencoding/losses/lpips.py`, `sat/sgm/modules/autoencoding/losses/video_loss.py`, and `sat/sgm/modules/diffusionmodules/loss.py`.",
+      "relevant_files": [
+        "sat/sgm/modules/autoencoding/losses/discriminator_loss.py",
+        "sat/sgm/modules/autoencoding/losses/lpips.py",
+        "sat/sgm/modules/autoencoding/losses/video_loss.py",
+        "sat/sgm/modules/diffusionmodules/loss.py"
+      ],
+      "relevant_symbols": ["LPIPS"],
+      "evidence": [
+        {"file": "sat/sgm/modules/autoencoding/losses/discriminator_loss.py", "start_line": 1, "end_line": 14, "cell_index": null},
+        {"file": "sat/sgm/modules/autoencoding/losses/lpips.py", "start_line": 1, "end_line": 5, "cell_index": null},
+        {"file": "sat/sgm/modules/autoencoding/losses/video_loss.py", "start_line": 1, "end_line": 22, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/loss.py", "start_line": 1, "end_line": 8, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_032",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which modules import `AbstractRegularizer`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`AbstractRegularizer` is imported by `sat/sgm/models/autoencoder.py`, `sat/sgm/modules/autoencoding/regularizers/__init__.py`, and `sat/sgm/modules/autoencoding/regularizers/quantize.py`.",
+      "relevant_files": [
+        "sat/sgm/models/autoencoder.py",
+        "sat/sgm/modules/autoencoding/regularizers/__init__.py",
+        "sat/sgm/modules/autoencoding/regularizers/quantize.py"
+      ],
+      "relevant_symbols": ["AbstractRegularizer"],
+      "evidence": [
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 1, "end_line": 29, "cell_index": null},
+        {"file": "sat/sgm/modules/autoencoding/regularizers/__init__.py", "start_line": 1, "end_line": 9, "cell_index": null},
+        {"file": "sat/sgm/modules/autoencoding/regularizers/quantize.py", "start_line": 1, "end_line": 12, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_033",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which files import `unwrap_model` from `finetune/utils/torch_utils.py`?",
+      "language": "en",
+      "query_type": "IMPORTS",
+      "expected_answer": "`unwrap_model` is imported by `finetune/models/cogvideox_i2v/lora_trainer.py`, `finetune/models/cogvideox_t2v/lora_trainer.py`, and `finetune/trainer.py`.",
+      "relevant_files": [
+        "finetune/models/cogvideox_i2v/lora_trainer.py",
+        "finetune/models/cogvideox_t2v/lora_trainer.py",
+        "finetune/trainer.py"
+      ],
+      "relevant_symbols": ["unwrap_model"],
+      "evidence": [
+        {"file": "finetune/models/cogvideox_i2v/lora_trainer.py", "start_line": 1, "end_line": 20, "cell_index": null},
+        {"file": "finetune/models/cogvideox_t2v/lora_trainer.py", "start_line": 1, "end_line": 19, "cell_index": null},
+        {"file": "finetune/trainer.py", "start_line": 1, "end_line": 50, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_034",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Which noise schedule classes inherit from `Discretization`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`EDMDiscretization`, `LegacyDDPMDiscretization`, and `ZeroSNRDDPMDiscretization` inherit from `Discretization` in `sat/sgm/modules/diffusionmodules/discretizer.py`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/discretizer.py"],
+      "relevant_symbols": [
+        "EDMDiscretization",
+        "LegacyDDPMDiscretization",
+        "ZeroSNRDDPMDiscretization"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/discretizer.py", "start_line": 32, "end_line": 43, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/discretizer.py", "start_line": 46, "end_line": 73, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/discretizer.py", "start_line": 76, "end_line": 135, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_035",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Which trainer classes directly inherit from `Trainer` in `finetune/trainer.py`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`CogVideoXI2VLoraTrainer` (`finetune/models/cogvideox_i2v/lora_trainer.py`) and `CogVideoXT2VLoraTrainer` (`finetune/models/cogvideox_t2v/lora_trainer.py`) inherit directly from `Trainer`.",
+      "relevant_files": [
+        "finetune/models/cogvideox_i2v/lora_trainer.py",
+        "finetune/models/cogvideox_t2v/lora_trainer.py"
+      ],
+      "relevant_symbols": [
+        "CogVideoXI2VLoraTrainer",
+        "CogVideoXT2VLoraTrainer"
+      ],
+      "evidence": [
+        {"file": "finetune/models/cogvideox_i2v/lora_trainer.py", "start_line": 23, "end_line": 269, "cell_index": null},
+        {"file": "finetune/models/cogvideox_t2v/lora_trainer.py", "start_line": 22, "end_line": 225, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_036",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which sampler classes directly inherit from `VideoDDIMSampler`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`VPSDEDPMPP2MSampler`, `VPODEDPMPP2MSampler`, and `VideoDDPMSampler` inherit from `VideoDDIMSampler` in `sat/sgm/modules/diffusionmodules/sampling.py`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/sampling.py"],
+      "relevant_symbols": [
+        "VPSDEDPMPP2MSampler",
+        "VPODEDPMPP2MSampler",
+        "VideoDDPMSampler"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 687, "end_line": 814, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 817, "end_line": 910, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 913, "end_line": 964, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_037",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which quantizer classes subclass `AbstractQuantizer`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`GumbelQuantizer`, `VectorQuantizer`, and `EMAVectorQuantizer` subclass `AbstractQuantizer` in `sat/sgm/modules/autoencoding/regularizers/quantize.py`.",
+      "relevant_files": ["sat/sgm/modules/autoencoding/regularizers/quantize.py"],
+      "relevant_symbols": [
+        "GumbelQuantizer",
+        "VectorQuantizer",
+        "EMAVectorQuantizer"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/autoencoding/regularizers/quantize.py", "start_line": 64, "end_line": 164, "cell_index": null},
+        {"file": "sat/sgm/modules/autoencoding/regularizers/quantize.py", "start_line": 167, "end_line": 305, "cell_index": null},
+        {"file": "sat/sgm/modules/autoencoding/regularizers/quantize.py", "start_line": 336, "end_line": 424, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_038",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which classes inherit from `SingleStepDiffusionSampler`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`EDMSampler`, `DDIMSampler`, and `AncestralSampler` inherit from `SingleStepDiffusionSampler` in `sat/sgm/modules/diffusionmodules/sampling.py`.",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/sampling.py"],
+      "relevant_symbols": [
+        "EDMSampler",
+        "DDIMSampler",
+        "AncestralSampler"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 86, "end_line": 128, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 131, "end_line": 161, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 164, "end_line": 199, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_039",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which classes inherit from `AbstractAutoencoder` in `sat/sgm/models/autoencoder.py`?",
+      "language": "en",
+      "query_type": "INHERITS",
+      "expected_answer": "`AutoencodingEngine` and `IdentityFirstStage` inherit from `AbstractAutoencoder` in `sat/sgm/models/autoencoder.py`.",
+      "relevant_files": ["sat/sgm/models/autoencoder.py"],
+      "relevant_symbols": [
+        "AutoencodingEngine",
+        "IdentityFirstStage"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 112, "end_line": 433, "cell_index": null},
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 507, "end_line": 518, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_040",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "What methods are defined inside `AdaLNMixin` in `sat/dit_video_concat.py`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`AdaLNMixin` defines `__init__`, `layer_forward`, `reinit`, and `attention_fn`.",
+      "relevant_files": ["sat/dit_video_concat.py"],
+      "relevant_symbols": [
+        "AdaLNMixin.__init__",
+        "AdaLNMixin.layer_forward",
+        "AdaLNMixin.reinit",
+        "AdaLNMixin.attention_fn"
+      ],
+      "evidence": [
+        {"file": "sat/dit_video_concat.py", "start_line": 509, "end_line": 543, "cell_index": null},
+        {"file": "sat/dit_video_concat.py", "start_line": 545, "end_line": 620, "cell_index": null},
+        {"file": "sat/dit_video_concat.py", "start_line": 622, "end_line": 625, "cell_index": null},
+        {"file": "sat/dit_video_concat.py", "start_line": 628, "end_line": 655, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_041",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "List the methods defined in `BucketSampler`.",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`BucketSampler` defines `__init__`, `__len__`, and `__iter__` in `finetune/datasets/bucket_sampler.py`.",
+      "relevant_files": ["finetune/datasets/bucket_sampler.py"],
+      "relevant_symbols": [
+        "BucketSampler.__init__",
+        "BucketSampler.__len__",
+        "BucketSampler.__iter__"
+      ],
+      "evidence": [
+        {"file": "finetune/datasets/bucket_sampler.py", "start_line": 28, "end_line": 42, "cell_index": null},
+        {"file": "finetune/datasets/bucket_sampler.py", "start_line": 44, "end_line": 50, "cell_index": null},
+        {"file": "finetune/datasets/bucket_sampler.py", "start_line": 52, "end_line": 79, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_042",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which methods belong to `BaseT2VDataset`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`BaseT2VDataset` defines `__init__`, `__len__`, `__getitem__`, `preprocess`, and `video_transform` in `finetune/datasets/t2v_dataset.py`.",
+      "relevant_files": ["finetune/datasets/t2v_dataset.py"],
+      "relevant_symbols": [
+        "BaseT2VDataset.__init__",
+        "BaseT2VDataset.__len__",
+        "BaseT2VDataset.__getitem__",
+        "BaseT2VDataset.preprocess",
+        "BaseT2VDataset.video_transform"
+      ],
+      "evidence": [
+        {"file": "finetune/datasets/t2v_dataset.py", "start_line": 48, "end_line": 78, "cell_index": null},
+        {"file": "finetune/datasets/t2v_dataset.py", "start_line": 80, "end_line": 81, "cell_index": null},
+        {"file": "finetune/datasets/t2v_dataset.py", "start_line": 83, "end_line": 158, "cell_index": null},
+        {"file": "finetune/datasets/t2v_dataset.py", "start_line": 160, "end_line": 174, "cell_index": null},
+        {"file": "finetune/datasets/t2v_dataset.py", "start_line": 176, "end_line": 191, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_043",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "What methods are defined inside `SFTDataset` in `sat/data_video.py`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`SFTDataset` defines `__init__`, `__getitem__`, `__len__`, and `create_dataset_function`.",
+      "relevant_files": ["sat/data_video.py"],
+      "relevant_symbols": [
+        "SFTDataset.__init__",
+        "SFTDataset.__getitem__",
+        "SFTDataset.__len__",
+        "SFTDataset.create_dataset_function"
+      ],
+      "evidence": [
+        {"file": "sat/data_video.py", "start_line": 366, "end_line": 391, "cell_index": null},
+        {"file": "sat/data_video.py", "start_line": 393, "end_line": 463, "cell_index": null},
+        {"file": "sat/data_video.py", "start_line": 465, "end_line": 466, "cell_index": null},
+        {"file": "sat/data_video.py", "start_line": 469, "end_line": 470, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_044",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "What methods are defined in `CogVideoXAttnProcessor2_0ForDDIMInversion`?",
+      "language": "en",
+      "query_type": "CONTAINS",
+      "expected_answer": "`CogVideoXAttnProcessor2_0ForDDIMInversion` defines `__init__`, `calculate_attention`, and `__call__` in `inference/ddim_inversion.py`.",
+      "relevant_files": ["inference/ddim_inversion.py"],
+      "relevant_symbols": [
+        "CogVideoXAttnProcessor2_0ForDDIMInversion.__init__",
+        "CogVideoXAttnProcessor2_0ForDDIMInversion.calculate_attention",
+        "CogVideoXAttnProcessor2_0ForDDIMInversion.__call__"
+      ],
+      "evidence": [
+        {"file": "inference/ddim_inversion.py", "start_line": 119, "end_line": 120, "cell_index": null},
+        {"file": "inference/ddim_inversion.py", "start_line": 122, "end_line": 181, "cell_index": null},
+        {"file": "inference/ddim_inversion.py", "start_line": 183, "end_line": 243, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_045",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Trace the 2-hop call chain from `Trainer.__maybe_save_checkpoint` to file discovery and cleanup helpers.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`Trainer.__maybe_save_checkpoint` calls `get_intermediate_ckpt_path` (`finetune/utils/checkpointing.py`), which calls `find_files` and `delete_files` (`finetune/utils/file_utils.py`).",
+      "relevant_files": [
+        "finetune/utils/checkpointing.py",
+        "finetune/utils/file_utils.py"
+      ],
+      "relevant_symbols": [
+        "get_intermediate_ckpt_path",
+        "find_files",
+        "delete_files"
+      ],
+      "evidence": [
+        {"file": "finetune/utils/checkpointing.py", "start_line": 43, "end_line": 57, "cell_index": null},
+        {"file": "finetune/utils/file_utils.py", "start_line": 15, "end_line": 24, "cell_index": null},
+        {"file": "finetune/utils/file_utils.py", "start_line": 27, "end_line": 35, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_046",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Trace the 2-hop call path from `AbstractAutoencoder.apply_ckpt` to dynamic module lookup in `sat/sgm/util.py`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`AbstractAutoencoder.apply_ckpt` calls `instantiate_from_config`, which calls `get_obj_from_str` in `sat/sgm/util.py`.",
+      "relevant_files": ["sat/sgm/util.py"],
+      "relevant_symbols": ["instantiate_from_config", "get_obj_from_str"],
+      "evidence": [
+        {"file": "sat/sgm/util.py", "start_line": 256, "end_line": 263, "cell_index": null},
+        {"file": "sat/sgm/util.py", "start_line": 266, "end_line": 273, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_047",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Follow the 2-hop call chain from `Trainer.train` to the byte-to-gigabyte conversion helper.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`Trainer.train` calls `get_memory_statistics`, which calls `bytes_to_gigabytes` in `finetune/utils/memory_utils.py`.",
+      "relevant_files": ["finetune/utils/memory_utils.py"],
+      "relevant_symbols": ["get_memory_statistics", "bytes_to_gigabytes"],
+      "evidence": [
+        {"file": "finetune/utils/memory_utils.py", "start_line": 13, "end_line": 37, "cell_index": null},
+        {"file": "finetune/utils/memory_utils.py", "start_line": 40, "end_line": 42, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_048",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Trace the 2-hop call chain from `Model.update` in RIFE to `laplacian_pyramid`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`Model.update` (`inference/gradio_composite_demo/rife/RIFE.py`) calls `LapLoss.forward`, which invokes `laplacian_pyramid` in `inference/gradio_composite_demo/rife/laplacian.py`.",
+      "relevant_files": ["inference/gradio_composite_demo/rife/laplacian.py"],
+      "relevant_symbols": ["LapLoss.forward", "laplacian_pyramid"],
+      "evidence": [
+        {"file": "inference/gradio_composite_demo/rife/laplacian.py", "start_line": 70, "end_line": 77, "cell_index": null},
+        {"file": "inference/gradio_composite_demo/rife/laplacian.py", "start_line": 51, "end_line": 61, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_049",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "From `IFNet.forward`, trace the 2-hop call chain through `Contextnet.forward` to `warp`.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`IFNet.forward` calls `Contextnet.forward` (`inference/gradio_composite_demo/rife/refine.py`), which calls `warp` (`inference/gradio_composite_demo/rife/warplayer.py`).",
+      "relevant_files": [
+        "inference/gradio_composite_demo/rife/refine.py",
+        "inference/gradio_composite_demo/rife/warplayer.py"
+      ],
+      "relevant_symbols": ["Contextnet.forward", "warp"],
+      "evidence": [
+        {"file": "inference/gradio_composite_demo/rife/refine.py", "start_line": 61, "end_line": 110, "cell_index": null},
+        {"file": "inference/gradio_composite_demo/rife/warplayer.py", "start_line": 8, "end_line": 34, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_050",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Starting from `AutoencodingEngine.__init__`, trace the 2-hop call sequence that resolves class strings into objects.",
+      "language": "en",
+      "query_type": "MULTI_HOP",
+      "expected_answer": "`AutoencodingEngine.__init__` calls `instantiate_from_config`, which calls `get_obj_from_str` in `sat/sgm/util.py`.",
+      "relevant_files": ["sat/sgm/util.py"],
+      "relevant_symbols": ["instantiate_from_config", "get_obj_from_str"],
+      "evidence": [
+        {"file": "sat/sgm/util.py", "start_line": 256, "end_line": 263, "cell_index": null},
+        {"file": "sat/sgm/util.py", "start_line": 266, "end_line": 273, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_051",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Give an architectural overview of the diffusion sampler hierarchy in CogVideo.",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "Samplers in `sat/sgm/modules/diffusionmodules/sampling.py` inherit from `BaseDiffusionSampler`, branching into `SingleStepDiffusionSampler` (`EDMSampler`, `DDIMSampler`, `AncestralSampler`), `DPMPP2MSampler`, and `VideoDDIMSampler` (`VPSDEDPMPP2MSampler`, `VPODEDPMPP2MSampler`, `VideoDDPMSampler`).",
+      "relevant_files": ["sat/sgm/modules/diffusionmodules/sampling.py"],
+      "relevant_symbols": ["BaseDiffusionSampler", "VideoDDIMSampler"],
+      "evidence": [
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 25, "end_line": 75, "cell_index": null},
+        {"file": "sat/sgm/modules/diffusionmodules/sampling.py", "start_line": 490, "end_line": 613, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_052",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Provide a high-level overview of how CogVideoX fine-tuning trainers are structured across T2V and I2V tasks.",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "A shared base `Trainer` in `finetune/trainer.py` handles training, validation, and checkpointing, while `CogVideoXT2VLoraTrainer` (`finetune/models/cogvideox_t2v/lora_trainer.py`) and `CogVideoXI2VLoraTrainer` (`finetune/models/cogvideox_i2v/lora_trainer.py`) specialize text-to-video and image-to-video pipelines.",
+      "relevant_files": [
+        "finetune/trainer.py",
+        "finetune/models/cogvideox_t2v/lora_trainer.py",
+        "finetune/models/cogvideox_i2v/lora_trainer.py"
+      ],
+      "relevant_symbols": [
+        "Trainer",
+        "CogVideoXT2VLoraTrainer",
+        "CogVideoXI2VLoraTrainer"
+      ],
+      "evidence": [
+        {"file": "finetune/trainer.py", "start_line": 62, "end_line": 811, "cell_index": null},
+        {"file": "finetune/models/cogvideox_t2v/lora_trainer.py", "start_line": 22, "end_line": 225, "cell_index": null},
+        {"file": "finetune/models/cogvideox_i2v/lora_trainer.py", "start_line": 23, "end_line": 269, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_053",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Summarize the main autoencoder and regularizer abstractions in CogVideo's `sat/sgm` module.",
+      "language": "en",
+      "query_type": "GLOBAL",
+      "expected_answer": "`AbstractAutoencoder` and `AutoencodingEngine` (`sat/sgm/models/autoencoder.py`) define the VAE engine, paired with `AbstractRegularizer` (`sat/sgm/modules/autoencoding/regularizers/base.py`) and quantizers (`sat/sgm/modules/autoencoding/regularizers/quantize.py`).",
+      "relevant_files": [
+        "sat/sgm/models/autoencoder.py",
+        "sat/sgm/modules/autoencoding/regularizers/base.py"
+      ],
+      "relevant_symbols": [
+        "AutoencodingEngine",
+        "AbstractRegularizer"
+      ],
+      "evidence": [
+        {"file": "sat/sgm/models/autoencoder.py", "start_line": 112, "end_line": 433, "cell_index": null},
+        {"file": "sat/sgm/modules/autoencoding/regularizers/base.py", "start_line": 9, "end_line": 18, "cell_index": null}
+      ],
+      "is_in_domain": true,
+      "answerable": true,
+      "expected_abstention": null
+    },
+    {
+      "id": "cogvideo_054",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "How does `GaussianSplattingRasterizer.render_tiles` synthesize novel 3D views in CogVideo?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`GaussianSplattingRasterizer.render_tiles` does not exist in CogVideo).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "cogvideo_055",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "Which classes inherit from `AudioSpectrogramVocoder` in CogVideo?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`AudioSpectrogramVocoder` does not exist in CogVideo).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "cogvideo_056",
+      "repository": "CogVideo",
+      "split": "dev",
+      "question": "How does CogVideo implement molecular docking ligand conformation scoring?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "CogVideo is a video diffusion repository and does not implement molecular docking or ligand scoring.",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "OUT_OF_SCOPE"
+    },
+    {
+      "id": "cogvideo_057",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which functions call `RectifiedFlowTrajectoryDistiller.distill_rectified_trajectory` in CogVideo?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`RectifiedFlowTrajectoryDistiller` does not exist in CogVideo).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "cogvideo_058",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Where is `TemporalMambaVideoBlock.selective_ssm_scan` implemented in CogVideo?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`TemporalMambaVideoBlock` does not exist in CogVideo).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "cogvideo_059",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "How does CogVideo optimize multi-hop SQL database query plans?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "CogVideo does not include SQL database query optimization.",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "OUT_OF_SCOPE"
+    },
+    {
+      "id": "cogvideo_060",
+      "repository": "CogVideo",
+      "split": "test",
+      "question": "Which modules import `LatentConsistencyDistillationLoss` in CogVideo?",
+      "language": "en",
+      "query_type": "OUT_OF_DOMAIN",
+      "expected_answer": "Not implemented in this repository (`LatentConsistencyDistillationLoss` does not exist in CogVideo).",
+      "relevant_files": [],
+      "relevant_symbols": [],
+      "evidence": [],
+      "is_in_domain": false,
+      "answerable": false,
+      "expected_abstention": "INSUFFICIENT_EVIDENCE"
+    }
+  ]
+}

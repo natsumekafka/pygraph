@@ -1,4 +1,4 @@
-"""Standardized evidence-only prompt builder shared across B0, B1, B2, and P1."""
+"""Standardized evidence-only prompt builder shared across B1–B4, P1, and ablations."""
 
 from __future__ import annotations
 
@@ -152,7 +152,7 @@ def build_generation_prompt(
     repo_name: str = "",
 ) -> tuple[str, str]:
     """
-    Build the standardized `(system_prompt, user_prompt)` pair shared by B0, B1, B2, and P1.
+    Build the standardized `(system_prompt, user_prompt)` pair shared by B1–B4, P1, and ablations.
 
     Keeping the prompt identical across all retrieval strategies ensures that
     end-to-end answer differences reflect retrieval quality rather than prompt tuning.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # Enums
@@ -16,8 +17,6 @@ class EntityType(StrEnum):
     CLASS = "class"
     FUNCTION = "function"
     METHOD = "method"
-    VARIABLE = "variable"
-    TYPE = "type"
     NOTEBOOK = "notebook"
     CELL = "cell"
 
@@ -27,13 +26,6 @@ class RelationType(StrEnum):
     INHERITS = "inherits"
     CALLS = "calls"
     IMPORTS = "imports"
-    USES = "uses"
-    RETURNS = "returns"
-    DECORATES = "decorates"
-    OVERRIDES = "overrides"
-    IMPLEMENTS = "implements"
-    DEFINES = "defines"
-    DEPENDS_ON = "depends_on"
 
 
 class ResolutionStatus(StrEnum):
@@ -62,19 +54,7 @@ class Entity:
     repo_name: str = ""              # Repository identifier
     qualified_name: str = ""         # Dotted symbol name within module/cell
     cell_index: int | None = None    # For notebook cells and symbols defined inside cells
-    metadata: dict = field(default_factory=dict)
-
-    @property
-    def repo_id(self) -> str:
-        return self.repo_name
-
-    @property
-    def start_line(self) -> int:
-        return self.line_start
-
-    @property
-    def end_line(self) -> int:
-        return self.line_end
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __hash__(self) -> int:
         return hash(self.id)
@@ -97,19 +77,11 @@ class ClassEntity(Entity):
 
 @dataclass
 class FunctionEntity(Entity):
-    parameters: list[dict] = field(default_factory=list)    # [{"name": "x", "type": "int"}]
+    parameters: list[dict[str, str]] = field(default_factory=list)  # [{"name": "x", "type": "int"}]
     return_type: str = ""
     decorators: list[str] = field(default_factory=list)
     is_async: bool = False
-    complexity: int = 0              # Cyclomatic complexity
     parent_class: str | None = None  # Full ID of enclosing class for methods
-
-
-@dataclass
-class VariableEntity(Entity):
-    var_type: str = ""
-    scope: str = "module"            # module | class | function
-    value_repr: str = ""
 
 
 @dataclass
@@ -140,7 +112,7 @@ class Relation:
     target_id: str
     relation_type: RelationType
     resolution_status: ResolutionStatus = ResolutionStatus.UNRESOLVED
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __hash__(self) -> int:
         raw_target = self.metadata.get("raw_target", "")
@@ -178,31 +150,29 @@ class CodeChunk:
     cell_index: int | None = None
     entity_ids: list[str] = field(default_factory=list)
     content_hash: str = ""
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.entity_ids and self.entity_id:
             self.entity_ids = [self.entity_id]
         if self.cell_index is None and "cell_index" in self.metadata:
             val = self.metadata["cell_index"]
-            if isinstance(val, int):
+            if isinstance(val, int) and not isinstance(val, bool):
                 self.cell_index = val
         elif self.cell_index is not None and "cell_index" not in self.metadata:
             self.metadata["cell_index"] = self.cell_index
-        if not self.content_hash and self.content:
+        if not self.content_hash and (self.content or self.description):
+            qname = str(self.metadata.get("qualified_name") or self.context or "")
+            payload = "\0".join(
+                (
+                    self.file_path,
+                    self.entity_type.value,
+                    qname,
+                    self.description,
+                    self.content,
+                )
+            )
             self.content_hash = hashlib.md5(
-                self.content.encode("utf-8", errors="replace"),
+                payload.encode("utf-8", errors="replace"),
                 usedforsecurity=False,
             ).hexdigest()
-
-    @property
-    def repo_id(self) -> str:
-        return self.repo_name
-
-    @property
-    def start_line(self) -> int:
-        return self.line_start
-
-    @property
-    def end_line(self) -> int:
-        return self.line_end

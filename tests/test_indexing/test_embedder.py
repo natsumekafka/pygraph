@@ -146,3 +146,22 @@ def test_svc_reads_batch_size_from_config():
 def test_svc_base_url_default():
     svc = _make_svc()
     assert "11434" in svc.base_url
+
+
+def test_retryable_http_error_classification():
+    import httpx
+
+    from pygraph.indexing.embedder import _is_retryable_http_error
+
+    req = httpx.Request("POST", "http://localhost:11434/api/embed")
+    err_500 = httpx.HTTPStatusError("500", request=req, response=httpx.Response(500, request=req))
+    err_429 = httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, request=req))
+    err_404 = httpx.HTTPStatusError("404", request=req, response=httpx.Response(404, request=req))
+    err_400 = httpx.HTTPStatusError("400", request=req, response=httpx.Response(400, request=req))
+
+    assert _is_retryable_http_error(err_500) is True
+    assert _is_retryable_http_error(err_429) is True
+    assert _is_retryable_http_error(httpx.ReadTimeout("timeout")) is True
+    assert _is_retryable_http_error(err_404) is False
+    assert _is_retryable_http_error(err_400) is False
+

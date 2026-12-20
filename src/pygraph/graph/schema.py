@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections import deque
+from collections import defaultdict, deque
+from collections.abc import Iterable, Sequence
 
 import networkx as nx
 
@@ -21,14 +22,31 @@ class KnowledgeGraph:
     def __init__(self) -> None:
         self._graph: nx.MultiDiGraph = nx.MultiDiGraph()
         self._entities: dict[str, Entity] = {}
+        # O(1) reverse lookup indices (maintained by add_entity)
+        self._by_name: dict[str, list[str]] = defaultdict(list)
+        self._by_qname: dict[str, list[str]] = defaultdict(list)
 
     # ------------------------------------------------------------------
     # Entity management
     # ------------------------------------------------------------------
 
     def add_entity(self, entity: Entity) -> None:
-        """Add or update an entity node."""
+        """Add or update an entity node and maintain reverse lookup indices."""
+        prev = self._entities.get(entity.id)
+        if prev is not None:
+            if prev.name != entity.name and entity.id in self._by_name.get(prev.name, []):
+                self._by_name[prev.name].remove(entity.id)
+            if prev.qualified_name != entity.qualified_name and entity.id in self._by_qname.get(
+                prev.qualified_name, []
+            ):
+                self._by_qname[prev.qualified_name].remove(entity.id)
+
         self._entities[entity.id] = entity
+        if entity.id not in self._by_name[entity.name]:
+            self._by_name[entity.name].append(entity.id)
+        if entity.qualified_name and entity.id not in self._by_qname[entity.qualified_name]:
+            self._by_qname[entity.qualified_name].append(entity.id)
+
         self._graph.add_node(
             entity.id,
             name=entity.name,
@@ -47,21 +65,31 @@ class KnowledgeGraph:
         return self._entities.get(entity_id)
 
     def get_entity_by_name(self, name: str) -> list[Entity]:
-        """Return entities matching short `name`, `qualified_name`, or `id` suffix."""
-        exact = [
-            e
-            for e in self._entities.values()
-            if e.name == name or e.qualified_name == name or e.id == name
-        ]
-        if exact:
-            return exact
-        # Check if query uses `ClassName.method` while entity ID uses `ClassName::method`
+        """Return entities matching short `name`, `qualified_name`, or `id` suffix in O(1)."""
+        if not name:
+            return []
+
+        hit_ids: list[str] = []
+        seen: set[str] = set()
+
+        def _collect(eids: Iterable[str]) -> None:
+            for eid in eids:
+                if eid not in seen and eid in self._entities:
+                    seen.add(eid)
+                    hit_ids.append(eid)
+
+        if name in self._entities:
+            _collect([name])
+        _collect(self._by_qname.get(name, ()))
+        _collect(self._by_name.get(name, ()))
+
+        if hit_ids:
+            return [self._entities[eid] for eid in hit_ids]
+
+        # Fallback: query uses `ClassName.method` while entity ID uses `ClassName::method`
         norm_colons = name.replace(".", "::")
-        return [
-            e
-            for e in self._entities.values()
-            if e.id.endswith(f"::{norm_colons}") or e.qualified_name == name
-        ]
+        suffix = f"::{norm_colons}"
+        return [e for e in self._entities.values() if e.id.endswith(suffix)]
 
     # ------------------------------------------------------------------
     # Relation management
@@ -91,7 +119,7 @@ class KnowledgeGraph:
             self.add_relation(r)
 
     # ------------------------------------------------------------------
-    # Traversal (True BFS with relation, direction, and distance tracking)
+    # Traversal (Internal-Entity Bounded BFS with relation, direction & step_plan)
     # ------------------------------------------------------------------
 
     def bfs_traverse(
@@ -101,80 +129,76 @@ class KnowledgeGraph:
         max_hops: int = 1,
         relation_types: list[RelationType | str] | None = None,
         direction: str = "both",
-        step_plan: list[tuple[RelationType | str, str]] | None = None,
+        step_plan: Sequence[tuple[RelationType | str | Iterable[RelationType | str] | None, str]]
+        | None = None,
         resolved_only: bool = False,
         max_nodes: int | None = None,
     ) -> tuple[dict[str, int], list[dict]]:
         """
         Perform bounded BFS from *seed_ids*.
 
+        Guarantees:
+        - Only **internal repository entities** (`nid in self._entities`) are added to
+          `distances`, counted toward `max_nodes`, and enqueued for further hops.
+          External/unresolved stub nodes (`"len"`, `"print"`, `"forward"`) never
+          consume `max_nodes` slots or act as multi-hop bridges.
+        - When `resolved_only=False`, 1-hop `UNRESOLVED`/`AMBIGUOUS` edges touching
+          an expanded internal node are still logged in `traversed_edges` as metadata
+          for static-analysis caveats.
+
         Args:
             seed_ids: Starting entity IDs (assigned hop distance 0).
             max_hops: Maximum BFS depth.
             relation_types: Allowed relation types (None = allow all).
             direction: ``"out"``, ``"in"``, or ``"both"``.
-            step_plan: Optional per-hop ``[(relation_type, direction), ...]`` for
+            step_plan: Optional per-hop ``[(relation_spec, direction), ...]`` for
                 multi-hop queries. When provided, overrides ``relation_types`` and
-                ``direction`` at each hop step.
+                ``direction`` at each hop step and expands frontier level-by-level.
             resolved_only: If True, only traverse edges with ``resolution_status == "resolved"``.
-            max_nodes: Optional cap on total visited entity nodes.
+            max_nodes: Optional cap on total visited internal entity nodes.
 
         Returns:
             ``(hop_distances, traversed_edges)`` where ``hop_distances`` maps
-            ``entity_id -> true_bfs_hop_distance`` and ``traversed_edges`` lists
-            edge dicts traversed along shortest discovery paths.
+            ``internal_entity_id -> true_bfs_hop_distance`` and ``traversed_edges``
+            lists traversed edge dicts.
         """
-        allowed_global: set[str] | None = None
-        if relation_types is not None:
-            allowed_global = {
-                rt.value if isinstance(rt, RelationType) else str(rt).lower()
-                for rt in relation_types
-            }
+        allowed_global = _normalize_rel_spec(relation_types)
 
         if step_plan is not None:
-            max_hops = len(step_plan)
+            return self._bfs_step_plan(
+                seed_ids,
+                step_plan=step_plan,
+                resolved_only=resolved_only,
+                max_nodes=max_nodes,
+            )
 
         distances: dict[str, int] = {}
         traversed_edges: list[dict] = []
         queue: deque[str] = deque()
 
         for sid in seed_ids:
-            if sid in self._graph and sid not in distances:
+            if sid in self._entities and sid in self._graph and sid not in distances:
                 distances[sid] = 0
                 queue.append(sid)
 
+        curr_dir = direction.lower()
         while queue:
             curr = queue.popleft()
             curr_hop = distances[curr]
             if curr_hop >= max_hops:
                 continue
 
-            allowed_rels: set[str] | None
-            if step_plan is not None:
-                step_rel, step_dir = step_plan[curr_hop]
-                allowed_rels = {
-                    step_rel.value if isinstance(step_rel, RelationType) else str(step_rel).lower()
-                }
-                curr_dir = step_dir.lower()
-            else:
-                allowed_rels = allowed_global
-                curr_dir = direction.lower()
-
             # Outgoing edges: curr -> nbr
             if curr_dir in ("out", "outgoing", "both"):
                 for _, nbr, _key, data in self._graph.out_edges(curr, keys=True, data=True):
-                    if not self._edge_allowed(data, allowed_rels, resolved_only):
+                    if not self._edge_allowed(data, allowed_global, resolved_only):
                         continue
                     traversed_edges.append(
-                        {
-                            "source_id": curr,
-                            "target_id": nbr,
-                            "relation_type": data.get("relation_type", ""),
-                            "resolution_status": data.get("resolution_status", ""),
-                            "direction": "out",
-                            "hop": curr_hop + 1,
-                        }
+                        _make_edge_record(curr, nbr, data, "out", curr_hop + 1)
                     )
+                    if nbr not in self._entities:
+                        # Do not enqueue or spend max_nodes budget on external/unresolved stubs
+                        continue
                     if nbr not in distances:
                         if max_nodes is not None and len(distances) >= max_nodes:
                             continue
@@ -184,23 +208,84 @@ class KnowledgeGraph:
             # Incoming edges: pred -> curr
             if curr_dir in ("in", "incoming", "both"):
                 for pred, _, _key, data in self._graph.in_edges(curr, keys=True, data=True):
-                    if not self._edge_allowed(data, allowed_rels, resolved_only):
+                    if not self._edge_allowed(data, allowed_global, resolved_only):
                         continue
                     traversed_edges.append(
-                        {
-                            "source_id": pred,
-                            "target_id": curr,
-                            "relation_type": data.get("relation_type", ""),
-                            "resolution_status": data.get("resolution_status", ""),
-                            "direction": "in",
-                            "hop": curr_hop + 1,
-                        }
+                        _make_edge_record(pred, curr, data, "in", curr_hop + 1)
                     )
+                    if pred not in self._entities:
+                        continue
                     if pred not in distances:
                         if max_nodes is not None and len(distances) >= max_nodes:
                             continue
                         distances[pred] = curr_hop + 1
                         queue.append(pred)
+
+        return distances, traversed_edges
+
+    def _bfs_step_plan(
+        self,
+        seed_ids: list[str],
+        *,
+        step_plan: Sequence[tuple[RelationType | str | Iterable[RelationType | str] | None, str]],
+        resolved_only: bool,
+        max_nodes: int | None,
+    ) -> tuple[dict[str, int], list[dict]]:
+        """Level-by-level typed BFS for multi-hop `step_plan` queries."""
+        distances: dict[str, int] = {}
+        traversed_edges: list[dict] = []
+        frontier: list[str] = []
+
+        for sid in seed_ids:
+            if sid in self._entities and sid in self._graph and sid not in distances:
+                distances[sid] = 0
+                frontier.append(sid)
+
+        for step_idx, (step_rel, step_dir) in enumerate(step_plan):
+            if not frontier:
+                break
+            next_hop = step_idx + 1
+            allowed_rels = _normalize_rel_spec(step_rel)
+            curr_dir = step_dir.lower()
+            next_frontier: list[str] = []
+            seen_in_step: set[str] = set()
+
+            for curr in frontier:
+                if curr_dir in ("out", "outgoing", "both"):
+                    for _, nbr, _key, data in self._graph.out_edges(curr, keys=True, data=True):
+                        if not self._edge_allowed(data, allowed_rels, resolved_only):
+                            continue
+                        traversed_edges.append(
+                            _make_edge_record(curr, nbr, data, "out", next_hop)
+                        )
+                        if nbr not in self._entities:
+                            continue
+                        if nbr not in distances:
+                            if max_nodes is not None and len(distances) >= max_nodes:
+                                continue
+                            distances[nbr] = next_hop
+                        if nbr not in seen_in_step:
+                            seen_in_step.add(nbr)
+                            next_frontier.append(nbr)
+
+                if curr_dir in ("in", "incoming", "both"):
+                    for pred, _, _key, data in self._graph.in_edges(curr, keys=True, data=True):
+                        if not self._edge_allowed(data, allowed_rels, resolved_only):
+                            continue
+                        traversed_edges.append(
+                            _make_edge_record(pred, curr, data, "in", next_hop)
+                        )
+                        if pred not in self._entities:
+                            continue
+                        if pred not in distances:
+                            if max_nodes is not None and len(distances) >= max_nodes:
+                                continue
+                            distances[pred] = next_hop
+                        if pred not in seen_in_step:
+                            seen_in_step.add(pred)
+                            next_frontier.append(pred)
+
+            frontier = next_frontier
 
         return distances, traversed_edges
 
@@ -277,3 +362,46 @@ class KnowledgeGraph:
             f"KnowledgeGraph(entities={len(self._entities)}, "
             f"edges={self._graph.number_of_edges()})"
         )
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _normalize_rel_spec(
+    rel_spec: RelationType | str | Iterable[RelationType | str] | None,
+) -> set[str] | None:
+    """Normalize a single relation type or iterable of relation types into lowercase strings."""
+    if rel_spec is None:
+        return None
+    if isinstance(rel_spec, RelationType):
+        return {rel_spec.value}
+    if isinstance(rel_spec, str):
+        return {rel_spec.lower()}
+    out = {
+        rt.value if isinstance(rt, RelationType) else str(rt).lower()
+        for rt in rel_spec
+    }
+    return out or None
+
+
+def _make_edge_record(
+    source_id: str,
+    target_id: str,
+    data: dict,
+    direction: str,
+    hop: int,
+) -> dict:
+    """Construct a standardized edge trace dictionary."""
+    rec = {
+        "source_id": source_id,
+        "target_id": target_id,
+        "relation_type": data.get("relation_type", ""),
+        "resolution_status": data.get("resolution_status", ""),
+        "direction": direction,
+        "hop": hop,
+    }
+    if "raw_target" in data:
+        rec["raw_target"] = data["raw_target"]
+    return rec

@@ -6,7 +6,12 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from pygraph.config import get_settings
 from pygraph.models import CodeChunk
+
+# Approximate fixed formatting overhead per chunk in `prompt.py`
+# (`### Evidence N [file:Lstart-Lend]\nSymbol: ... | Hop: ... | Via: ...\n```python\n...``` `)
+HEADER_TOKEN_OVERHEAD = 20
 
 
 def estimate_tokens(text: str) -> int:
@@ -14,7 +19,7 @@ def estimate_tokens(text: str) -> int:
     Deterministic token count approximation for code and prose.
 
     Uses ~4 characters per token (minimum 1 for non-empty strings) so that
-    B0, B1, B2, and P1 enforce the exact same context budget deterministically.
+    all retrieval strategies enforce the exact same context budget deterministically.
     """
     if not text:
         return 0
@@ -62,13 +67,18 @@ class EvidenceChunk:
 
     @property
     def estimated_tokens(self) -> int:
-        return estimate_tokens(self.chunk.content)
+        """Total token estimate including source content, description, and prompt header."""
+        return (
+            estimate_tokens(self.chunk.content)
+            + estimate_tokens(self.chunk.description)
+            + HEADER_TOKEN_OVERHEAD
+        )
 
 
 @dataclass
 class RetrievalResult:
     """
-    Unified retrieval output contract across B0, B1, B2, and P1.
+    Unified retrieval output contract across B1, B2, B3, B4, P1, and ablations.
 
     Exposes selected evidence chunks alongside the full retrieval trace
     (seed entities, query plan, traversed nodes/edges, true BFS hop distances,
@@ -88,11 +98,52 @@ class RetrievalResult:
     fallback_reason: str = ""
 
 
+def _truncate_chunk_on_lines(chunk: CodeChunk, max_content_chars: int) -> CodeChunk:
+    """Truncate *chunk* cleanly on line boundaries and update `line_end` to match."""
+    lines = chunk.content.splitlines()
+    kept: list[str] = []
+    used_chars = 0
+    for line in lines:
+        add_len = len(line) + (1 if kept else 0)
+        if kept and used_chars + add_len > max_content_chars:
+            break
+        if not kept and len(line) > max_content_chars:
+            kept.append(line[:max_content_chars])
+            break
+        kept.append(line)
+        used_chars += add_len
+
+    new_content = "\n".join(kept)
+    new_line_end = (
+        chunk.line_start + len(kept) - 1
+        if chunk.line_start > 0 and kept
+        else chunk.line_end
+    )
+    meta = dict(chunk.metadata)
+    meta["truncated"] = True
+    return CodeChunk(
+        id=chunk.id,
+        entity_id=chunk.entity_id,
+        entity_type=chunk.entity_type,
+        content=new_content,
+        description=chunk.description,
+        file_path=chunk.file_path,
+        line_start=chunk.line_start,
+        line_end=new_line_end,
+        repo_name=chunk.repo_name,
+        context=chunk.context,
+        cell_index=chunk.cell_index,
+        entity_ids=list(chunk.entity_ids),
+        content_hash="",  # Recompute hash for truncated content
+        metadata=meta,
+    )
+
+
 def assemble_evidence(
     candidates: list[EvidenceChunk],
     *,
-    top_k: int = 10,
-    context_token_budget: int = 6000,
+    top_k: int | None = None,
+    context_token_budget: int | None = None,
 ) -> tuple[list[EvidenceChunk], int]:
     """
     Deduplicate, rank, and select evidence chunks under a fixed context token budget.
@@ -106,7 +157,15 @@ def assemble_evidence(
     if not candidates:
         return [], 0
 
-    # 1. Deduplicate keeping the best candidate per chunk_id and source span
+    ret_cfg = get_settings().retrieval
+    eff_top_k = top_k if top_k is not None else ret_cfg.top_k
+    eff_budget = (
+        context_token_budget
+        if context_token_budget is not None
+        else ret_cfg.context_token_budget
+    )
+
+    # 1. Deduplicate keeping the best candidate per chunk_id
     by_id: dict[str, EvidenceChunk] = {}
     for cand in candidates:
         existing = by_id.get(cand.chunk_id)
@@ -127,7 +186,7 @@ def assemble_evidence(
     used_tokens = 0
 
     for cand in unique_candidates:
-        if len(selected) >= top_k:
+        if len(selected) >= eff_top_k:
             break
 
         span_key = (cand.file_path, cand.cell_index, cand.start_line, cand.end_line)
@@ -136,26 +195,14 @@ def assemble_evidence(
             continue
 
         chunk_tokens = cand.estimated_tokens
-        if used_tokens + chunk_tokens > context_token_budget and selected:
+        if used_tokens + chunk_tokens > eff_budget and selected:
             continue
-        if chunk_tokens > context_token_budget and not selected:
-            # Truncate single oversized chunk only if it alone exceeds the entire budget
-            max_chars = max(100, context_token_budget * 4)
-            truncated_chunk = CodeChunk(
-                id=cand.chunk.id,
-                entity_id=cand.chunk.entity_id,
-                entity_type=cand.chunk.entity_type,
-                content=cand.chunk.content[:max_chars],
-                description=cand.chunk.description,
-                file_path=cand.chunk.file_path,
-                line_start=cand.chunk.line_start,
-                line_end=cand.chunk.line_end,
-                repo_name=cand.chunk.repo_name,
-                context=cand.chunk.context,
-                cell_index=cand.chunk.cell_index,
-                entity_ids=list(cand.chunk.entity_ids),
-                content_hash=cand.chunk.content_hash,
-                metadata=dict(cand.chunk.metadata),
+        if chunk_tokens > eff_budget and not selected:
+            # Truncate single oversized chunk cleanly on line boundaries with updated line_end
+            desc_tokens = estimate_tokens(cand.chunk.description)
+            avail_content_tokens = max(25, eff_budget - HEADER_TOKEN_OVERHEAD - desc_tokens)
+            truncated_chunk = _truncate_chunk_on_lines(
+                cand.chunk, max_content_chars=avail_content_tokens * 4
             )
             cand = EvidenceChunk(
                 chunk=truncated_chunk,

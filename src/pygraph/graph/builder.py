@@ -8,8 +8,10 @@ from pathlib import Path
 from loguru import logger
 from tqdm import tqdm
 
+from pygraph.config import get_settings
 from pygraph.graph.schema import KnowledgeGraph
 from pygraph.models import (
+    ClassEntity,
     CodeChunk,
     Entity,
     EntityType,
@@ -29,14 +31,26 @@ class GraphBuilder:
     Steps:
     1. Discover `.py` and `.ipynb` files.
     2. Parse each file with repository-relative paths → entities, relations, chunks.
-    3. Run Two-Pass Symbol & Import Resolution (`IMPORTS`, `INHERITS`, `CALLS`).
+    3. Run Two-Pass Symbol & Import Resolution (`IMPORTS`, `INHERITS`, `CALLS`),
+       supporting `__init__.py` re-exports, PyTorch callable attributes (`self.layer(x)`),
+       and `@classmethod` factory bindings (`model = GPT.from_pretrained(...)`).
     4. Populate a `KnowledgeGraph` (`MultiDiGraph`).
     """
 
     SUPPORTED_EXTENSIONS = {".py", ".ipynb"}
 
-    def __init__(self, repo_name: str = "", exclude_patterns: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        repo_name: str = "",
+        exclude_patterns: list[str] | None = None,
+        *,
+        exclude_test_files: bool = True,
+        chunk_max_lines: int | None = None,
+        chunk_overlap_lines: int | None = None,
+    ) -> None:
+        idx_cfg = get_settings().index
         self.repo_name = repo_name
+        self.exclude_test_files = exclude_test_files
         self.exclude_patterns = exclude_patterns or [
             "__pycache__",
             ".git",
@@ -47,9 +61,27 @@ class GraphBuilder:
             "dist",
             "build",
             ".eggs",
+            "tests",
+            "test",
         ]
-        self._py_parser = PythonParser(repo_name=repo_name)
-        self._nb_parser = NotebookParser(repo_name=repo_name)
+        eff_max_lines = (
+            chunk_max_lines if chunk_max_lines is not None else idx_cfg.chunk_max_lines
+        )
+        eff_overlap = (
+            chunk_overlap_lines
+            if chunk_overlap_lines is not None
+            else idx_cfg.chunk_overlap_lines
+        )
+        self._py_parser = PythonParser(
+            repo_name=repo_name,
+            chunk_max_lines=eff_max_lines,
+            chunk_overlap_lines=eff_overlap,
+        )
+        self._nb_parser = NotebookParser(
+            repo_name=repo_name,
+            chunk_max_lines=eff_max_lines,
+            chunk_overlap_lines=eff_overlap,
+        )
 
     # ------------------------------------------------------------------
     # Public API
@@ -103,7 +135,7 @@ class GraphBuilder:
         return graph, all_chunks
 
     # ------------------------------------------------------------------
-    # Pass 1 & Pass 2: Two-Pass Scope & Import Resolution
+    # Pass 1 & Pass 2: Multi-Pass Scope, Re-Export & PyTorch Call Resolution
     # ------------------------------------------------------------------
 
     def _resolve_relations(
@@ -114,7 +146,7 @@ class GraphBuilder:
         """Resolve `IMPORTS`, `INHERITS`, and `CALLS` conservatively using module/scope tables."""
         entities = graph.entities
 
-        # 1. Build module dotted-path index and container symbol tables
+        # 1. Build module dotted-path index, package->submodule map, and container symbol tables
         module_by_dotted: dict[str, list[str]] = defaultdict(list)
         file_to_module_id: dict[str, str] = {}
         notebook_cells_by_file: dict[str, list[str]] = defaultdict(list)
@@ -127,6 +159,19 @@ class GraphBuilder:
                         module_by_dotted[dotted].append(eid)
             elif ent.entity_type == EntityType.CELL:
                 notebook_cells_by_file[ent.file_path].append(eid)
+
+        # Map package_module_id -> {submodule_short_name -> [submodule_id]}
+        submodules_of: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        for dotted, mod_ids in module_by_dotted.items():
+            if "." not in dotted:
+                continue
+            parent_dotted, _, child_name = dotted.rpartition(".")
+            if child_name == "__init__":
+                continue
+            for pkg_id in module_by_dotted.get(parent_dotted, []):
+                for mid in mod_ids:
+                    if mid != pkg_id and mid not in submodules_of[pkg_id][child_name]:
+                        submodules_of[pkg_id][child_name].append(mid)
 
         # Parent -> {short_name -> [child_entity_id]} from CONTAINS relations
         scope_symbols: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
@@ -148,84 +193,124 @@ class GraphBuilder:
                         if ch_id not in notebook_symbols[nb_file][sym_name]:
                             notebook_symbols[nb_file][sym_name].append(ch_id)
 
-        # 2a. Resolve IMPORTS and populate per-container import bindings
-        # import_bindings[container_id][bound_name] -> list[target_entity_id]
+        # 2a. Resolve IMPORTS with fixed-point passes (up to 3 rounds) to support `__init__.py` re-exports
+        # import_bindings[scope_id][bound_name] -> list[target_entity_id]
         import_bindings: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-        imports_total = 0
-        imports_resolved = 0
+        local_import_bindings: dict[str, dict[str, list[str]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        import_rels = [r for r in relations if r.relation_type == RelationType.IMPORTS]
 
-        for rel in relations:
-            if rel.relation_type != RelationType.IMPORTS:
-                continue
-            imports_total += 1
-            src_ent = entities.get(rel.source_id)
-            src_file = src_ent.file_path if src_ent else ""
-
-            level = int(rel.metadata.get("level", 0) or 0)
-            mod_name = str(rel.metadata.get("module", "") or "")
-            imp_name = str(rel.metadata.get("imported_name", "") or "")
-            alias = str(rel.metadata.get("alias", "") or "")
-
-            eff_dotted = _resolve_relative_module_path(src_file, level, mod_name)
-            candidates: list[str] = []
-
-            if not imp_name:
-                # `import pkg.mod [as alias]`
-                if eff_dotted:
-                    candidates = list(module_by_dotted.get(eff_dotted, []))
-                bound_name = alias or mod_name.split(".")[0]
-            elif imp_name == "*":
-                # `from pkg.mod import *`
-                if eff_dotted:
-                    mod_cands = list(module_by_dotted.get(eff_dotted, []))
-                    candidates = mod_cands
-                    if len(mod_cands) == 1:
-                        for sym, sym_ids in scope_symbols.get(mod_cands[0], {}).items():
-                            for sid in sym_ids:
-                                if sid not in import_bindings[rel.source_id][sym]:
-                                    import_bindings[rel.source_id][sym].append(sid)
-                bound_name = ""
+        def _bind_import(rel: Relation, bound_name: str, target_ids: list[str]) -> None:
+            if not bound_name or not target_ids:
+                return
+            enclosing = rel.metadata.get("enclosing_scope")
+            if rel.metadata.get("is_local_import") and isinstance(enclosing, str):
+                target_map = local_import_bindings[enclosing]
             else:
-                # `from pkg.mod import sym [as alias]`
-                bound_name = alias or imp_name
-                if eff_dotted:
-                    # First check if `imp_name` is a top-level symbol in `eff_dotted`
-                    for mod_id in module_by_dotted.get(eff_dotted, []):
-                        for sid in scope_symbols.get(mod_id, {}).get(imp_name, []):
-                            if sid not in candidates:
-                                candidates.append(sid)
-                    # Second, check if `eff_dotted.imp_name` is a submodule
-                    if not candidates:
-                        sub_dotted = f"{eff_dotted}.{imp_name}"
-                        for sub_id in module_by_dotted.get(sub_dotted, []):
-                            if sub_id not in candidates:
-                                candidates.append(sub_id)
-                elif level > 0:
-                    # `from . import submodule`
-                    sub_dotted = _resolve_relative_module_path(src_file, level, imp_name)
-                    if sub_dotted:
-                        candidates = list(module_by_dotted.get(sub_dotted, []))
+                target_map = import_bindings[rel.source_id]
+            for tid in target_ids:
+                if tid not in target_map[bound_name]:
+                    target_map[bound_name].append(tid)
 
-            if len(candidates) == 1:
-                rel.target_id = candidates[0]
-                rel.resolution_status = ResolutionStatus.RESOLVED
-                imports_resolved += 1
-                if bound_name:
-                    if candidates[0] not in import_bindings[rel.source_id][bound_name]:
-                        import_bindings[rel.source_id][bound_name].append(candidates[0])
-                if not imp_name and not alias and eff_dotted:
-                    # Also bind full dotted name for `import pkg.mod; pkg.mod.fn()`
-                    if candidates[0] not in import_bindings[rel.source_id][eff_dotted]:
-                        import_bindings[rel.source_id][eff_dotted].append(candidates[0])
-            elif len(candidates) > 1:
-                rel.resolution_status = ResolutionStatus.AMBIGUOUS
-                rel.metadata["candidates"] = sorted(candidates)
-                if bound_name:
-                    for c_id in candidates:
-                        if c_id not in import_bindings[rel.source_id][bound_name]:
-                            import_bindings[rel.source_id][bound_name].append(c_id)
-            else:
-                rel.resolution_status = ResolutionStatus.UNRESOLVED
+        for _round in range(3):
+            newly_resolved = 0
+            for rel in import_rels:
+                if rel.resolution_status != ResolutionStatus.UNRESOLVED:
+                    continue
+
+                src_ent = entities.get(rel.source_id)
+                src_file = src_ent.file_path if src_ent else ""
+
+                level = int(rel.metadata.get("level", 0) or 0)
+                mod_name = str(rel.metadata.get("module", "") or "")
+                imp_name = str(rel.metadata.get("imported_name", "") or "")
+                alias = str(rel.metadata.get("alias", "") or "")
+
+                eff_dotted = _resolve_relative_module_path(src_file, level, mod_name)
+                candidates: list[str] = []
+
+                if not imp_name:
+                    # `import pkg.mod [as alias]`
+                    if eff_dotted:
+                        candidates = list(module_by_dotted.get(eff_dotted, []))
+                    bound_name = alias or (eff_dotted.split(".")[0] if eff_dotted else "")
+                elif imp_name == "*":
+                    # `from pkg.mod import *`
+                    if eff_dotted:
+                        mod_cands = list(module_by_dotted.get(eff_dotted, []))
+                        candidates = mod_cands
+                        if len(mod_cands) == 1:
+                            mod_id = mod_cands[0]
+                            for sym, sym_ids in scope_symbols.get(mod_id, {}).items():
+                                _bind_import(rel, sym, sym_ids)
+                            for sym, sym_ids in import_bindings.get(mod_id, {}).items():
+                                _bind_import(rel, sym, sym_ids)
+                    bound_name = ""
+                else:
+                    # `from pkg.mod import sym [as alias]`
+                    bound_name = alias or imp_name
+                    if eff_dotted:
+                        for mod_id in module_by_dotted.get(eff_dotted, []):
+                            # Direct top-level definition in module
+                            for sid in scope_symbols.get(mod_id, {}).get(imp_name, []):
+                                if sid not in candidates:
+                                    candidates.append(sid)
+                            # Re-exported symbol via module's own imports (e.g. `__init__.py`)
+                            if not candidates:
+                                for sid in import_bindings.get(mod_id, {}).get(imp_name, []):
+                                    if sid not in candidates:
+                                        candidates.append(sid)
+                        # Submodule check: `from pkg import submod`
+                        if not candidates:
+                            sub_dotted = f"{eff_dotted}.{imp_name}"
+                            for sub_id in module_by_dotted.get(sub_dotted, []):
+                                if sub_id not in candidates:
+                                    candidates.append(sub_id)
+                    elif level > 0:
+                        # `from . import submodule` or `from . import reexported_sym`
+                        sub_dotted = _resolve_relative_module_path(src_file, level, imp_name)
+                        if sub_dotted:
+                            candidates = list(module_by_dotted.get(sub_dotted, []))
+                        if not candidates:
+                            pkg_dotted = _resolve_relative_module_path(src_file, level, "")
+                            for pkg_id in module_by_dotted.get(pkg_dotted, []):
+                                for sid in scope_symbols.get(pkg_id, {}).get(imp_name, []):
+                                    if sid not in candidates:
+                                        candidates.append(sid)
+                                if not candidates:
+                                    for sid in import_bindings.get(pkg_id, {}).get(imp_name, []):
+                                        if sid not in candidates:
+                                            candidates.append(sid)
+
+                if len(candidates) == 1:
+                    rel.target_id = candidates[0]
+                    rel.resolution_status = ResolutionStatus.RESOLVED
+                    newly_resolved += 1
+
+                    if not imp_name and not alias and eff_dotted and "." in eff_dotted:
+                        # `import pkg.submod`: bind `pkg.submod` -> submod AND `pkg` -> pkg/__init__.py
+                        _bind_import(rel, eff_dotted, candidates)
+                        root_pkg = eff_dotted.split(".", 1)[0]
+                        root_cands = module_by_dotted.get(root_pkg, [])
+                        if root_cands:
+                            _bind_import(rel, root_pkg, root_cands)
+                    else:
+                        _bind_import(rel, bound_name, candidates)
+                        if not imp_name and not alias and eff_dotted:
+                            _bind_import(rel, eff_dotted, candidates)
+                elif len(candidates) > 1:
+                    rel.resolution_status = ResolutionStatus.AMBIGUOUS
+                    rel.metadata["candidates"] = sorted(candidates)
+                    _bind_import(rel, bound_name, candidates)
+
+            if newly_resolved == 0:
+                break
+
+        imports_total = len(import_rels)
+        imports_resolved = sum(
+            1 for r in import_rels if r.resolution_status == ResolutionStatus.RESOLVED
+        )
 
         # Share import bindings across cells of the same notebook
         notebook_imports: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
@@ -255,14 +340,24 @@ class GraphBuilder:
                     i for i in ids if i in entities and entities[i].entity_type in allowed_types
                 ]
 
-            # Dotted expression: e.g. `mod_alias.ClassName` or `OuterClass.InnerClass`
+            # Dotted expression: e.g. `mod_alias.ClassName`, `pkg.submod.fn`, or `Outer.Inner`
             if "." in expr:
+                # First check if full dotted module alias is directly bound (`import pkg.mod`)
+                direct_dotted = (
+                    list(local_import_bindings.get(origin_id, {}).get(expr, []))
+                    or list(import_bindings.get(top_container, {}).get(expr, []))
+                )
+                if not direct_dotted and file_path in notebook_imports:
+                    direct_dotted = list(notebook_imports[file_path].get(expr, []))
+                filtered_direct = _filter(direct_dotted)
+                if filtered_direct:
+                    return filtered_direct
+
                 head, _, tail = expr.partition(".")
                 head_cands = resolve_name_in_scope(origin_id, head)
                 out: list[str] = []
                 for hc in head_cands:
                     if "." in tail:
-                        # Multi-segment attribute access
                         sub = resolve_name_in_scope(hc, tail, allowed_types=allowed_types)
                         for s in sub:
                             if s not in out:
@@ -271,6 +366,14 @@ class GraphBuilder:
                         for child_id in scope_symbols.get(hc, {}).get(tail, []):
                             if child_id not in out:
                                 out.append(child_id)
+                        if not out:
+                            for child_id in import_bindings.get(hc, {}).get(tail, []):
+                                if child_id not in out:
+                                    out.append(child_id)
+                        if not out:
+                            for sub_id in submodules_of.get(hc, {}).get(tail, []):
+                                if sub_id not in out:
+                                    out.append(sub_id)
                 return _filter(out)
 
             # Bare identifier: walk lexical scope chain from `origin_id` up to `top_container`
@@ -287,6 +390,14 @@ class GraphBuilder:
                 filtered = _filter(local_hits)
                 if filtered:
                     return filtered
+                local_imp = [
+                    cid
+                    for cid in local_import_bindings.get(curr, {}).get(expr, [])
+                    if cid != origin_id
+                ]
+                filtered_imp = _filter(local_imp)
+                if filtered_imp:
+                    return filtered_imp
                 curr = parent_of.get(curr)
 
             # Check notebook-wide symbols if inside a notebook
@@ -362,6 +473,13 @@ class GraphBuilder:
                         queue.append(base_id)
             return []
 
+        def find_callable_target(class_id: str) -> list[str]:
+            """Resolve calling an instance `obj(x)` -> `__call__` or PyTorch `forward`."""
+            call_methods = find_method_in_class_hierarchy(class_id, "__call__")
+            if call_methods:
+                return call_methods
+            return find_method_in_class_hierarchy(class_id, "forward")
+
         # Collect static local/attribute constructor & annotated type bindings
         local_type_bindings: dict[str, dict[str, str]] = {}
         class_attr_bindings: dict[str, dict[str, str]] = defaultdict(dict)
@@ -380,6 +498,84 @@ class GraphBuilder:
                 for k, v in tb.items():
                     notebook_type_bindings[ent.file_path][k] = v
 
+        def lookup_class_attr_binding(class_id: str, attr_key: str) -> str | None:
+            """Look up `self.<attr>` type binding on *class_id* or its resolved base classes."""
+            queue: deque[str] = deque([class_id])
+            seen: set[str] = set()
+            while queue:
+                cid = queue.popleft()
+                if cid in seen:
+                    continue
+                seen.add(cid)
+                hit = class_attr_bindings.get(cid, {}).get(attr_key)
+                if hit:
+                    return hit
+                for base_id in resolved_bases.get(cid, []):
+                    if base_id not in seen:
+                        queue.append(base_id)
+            return None
+
+        def resolve_bound_class(origin_id: str, bound_expr: str) -> list[str]:
+            """Resolve a type binding expression to ClassEntity IDs.
+
+            Supports:
+            1. Direct class constructor or annotation: `MyClass(...)` / `x: MyClass`.
+            2. `@classmethod` factory constructors: `GPT.from_pretrained(...)` -> `GPT`.
+            """
+            direct = resolve_name_in_scope(
+                origin_id,
+                bound_expr,
+                allowed_types={EntityType.CLASS},
+            )
+            if direct:
+                return direct
+
+            if "." in bound_expr:
+                cls_expr, _, meth_name = bound_expr.rpartition(".")
+                cls_cands = resolve_name_in_scope(
+                    origin_id,
+                    cls_expr,
+                    allowed_types={EntityType.CLASS},
+                )
+                if len(cls_cands) == 1:
+                    cls_id = cls_cands[0]
+                    cls_ent = entities.get(cls_id)
+                    meth_ids = find_method_in_class_hierarchy(cls_id, meth_name)
+                    for mid in meth_ids:
+                        ment = entities.get(mid)
+                        if not isinstance(ment, FunctionEntity):
+                            continue
+                        is_classmethod = any(
+                            d.split(".")[-1] == "classmethod" for d in ment.decorators
+                        )
+                        returns_self = bool(
+                            cls_ent is not None
+                            and ment.return_type
+                            and ment.return_type.strip("\"' ") in (cls_ent.name, "Self")
+                        )
+                        if is_classmethod or returns_self:
+                            return [cls_id]
+            return []
+
+        def lookup_var_bound_type(
+            origin_id: str, var_name: str, src_ent: Entity | None
+        ) -> str | None:
+            """Look up a static type binding for *var_name* in local, class, module, or notebook scope."""
+            bound = local_type_bindings.get(origin_id, {}).get(var_name)
+            if (
+                not bound
+                and var_name.startswith("self.")
+                and isinstance(src_ent, FunctionEntity)
+                and src_ent.parent_class
+            ):
+                bound = lookup_class_attr_binding(src_ent.parent_class, var_name)
+            if not bound:
+                top_cont = _find_top_container(origin_id, parent_of)
+                bound = local_type_bindings.get(top_cont, {}).get(var_name)
+            if not bound and src_ent is not None and src_ent.file_path in notebook_type_bindings:
+                bound = notebook_type_bindings[src_ent.file_path].get(var_name)
+            return bound
+
         # 2c. Resolve CALLS relations
         calls_total = 0
         calls_resolved = 0
@@ -394,11 +590,31 @@ class GraphBuilder:
             receiver = str(rel.metadata.get("receiver", "") or "")
             cands = []
 
-            if receiver in ("self", "cls") and isinstance(src_ent, FunctionEntity) and src_ent.parent_class:
+            if (
+                receiver in ("self", "cls")
+                and isinstance(src_ent, FunctionEntity)
+                and src_ent.parent_class
+            ):
                 cands = find_method_in_class_hierarchy(src_ent.parent_class, callee_name)
                 if not cands and callee_name == "__init__":
                     cands = [src_ent.parent_class]
-            elif receiver == "super()" and isinstance(src_ent, FunctionEntity) and src_ent.parent_class:
+                # PyTorch `nn.Module` callable attribute pattern: `self.attn(x)` -> `CausalSelfAttention.forward`
+                if not cands and receiver == "self":
+                    attr_type = lookup_class_attr_binding(
+                        src_ent.parent_class, f"self.{callee_name}"
+                    )
+                    if attr_type:
+                        attr_cls = resolve_bound_class(rel.source_id, attr_type)
+                        if len(attr_cls) == 1:
+                            callable_cands = find_callable_target(attr_cls[0])
+                            if callable_cands:
+                                cands = callable_cands
+                                rel.metadata["call_via"] = "callable_attr"
+            elif (
+                receiver == "super()"
+                and isinstance(src_ent, FunctionEntity)
+                and src_ent.parent_class
+            ):
                 cands = find_method_in_class_hierarchy(
                     src_ent.parent_class,
                     callee_name,
@@ -410,36 +626,30 @@ class GraphBuilder:
                     for param in src_ent.parameters:
                         if param.get("name") == receiver and param.get("type"):
                             ann_type = param["type"].split("[", 1)[0].split("|", 1)[0].strip()
-                            class_cands = resolve_name_in_scope(
-                                rel.source_id,
-                                ann_type,
-                                allowed_types={EntityType.CLASS},
-                            )
+                            class_cands = resolve_bound_class(rel.source_id, ann_type)
                             if len(class_cands) == 1:
                                 cands = find_method_in_class_hierarchy(class_cands[0], callee_name)
                             break
 
-                # 2. Check static local/attribute/notebook constructor bindings
-                #    e.g., `trainer = Trainer(...)` -> `trainer.run()`
-                #    or `self.attn = CausalSelfAttention(...)` -> `self.attn.forward(...)`
+                # 2. Check static local/attribute/notebook constructor & factory bindings
                 if not cands:
-                    bound_type: str | None = local_type_bindings.get(rel.source_id, {}).get(receiver)
-                    if not bound_type and receiver.startswith("self.") and isinstance(src_ent, FunctionEntity) and src_ent.parent_class:
-                        bound_type = class_attr_bindings.get(src_ent.parent_class, {}).get(receiver)
-                    if not bound_type:
-                        top_cont = _find_top_container(rel.source_id, parent_of)
-                        bound_type = local_type_bindings.get(top_cont, {}).get(receiver)
-                    if not bound_type and src_ent is not None and src_ent.file_path in notebook_type_bindings:
-                        bound_type = notebook_type_bindings[src_ent.file_path].get(receiver)
-
+                    bound_type = lookup_var_bound_type(rel.source_id, receiver, src_ent)
                     if bound_type:
-                        class_cands = resolve_name_in_scope(
-                            rel.source_id,
-                            bound_type,
-                            allowed_types={EntityType.CLASS},
-                        )
+                        class_cands = resolve_bound_class(rel.source_id, bound_type)
                         if len(class_cands) == 1:
                             cands = find_method_in_class_hierarchy(class_cands[0], callee_name)
+                            # Handle `obj.sublayer(x)` where `sublayer` is a callable attribute of `obj`'s class
+                            if not cands:
+                                sub_attr = lookup_class_attr_binding(
+                                    class_cands[0], f"self.{callee_name}"
+                                )
+                                if sub_attr:
+                                    sub_cls = resolve_bound_class(class_cands[0], sub_attr)
+                                    if len(sub_cls) == 1:
+                                        callable_cands = find_callable_target(sub_cls[0])
+                                        if callable_cands:
+                                            cands = callable_cands
+                                            rel.metadata["call_via"] = "callable_attr"
 
                 # 3. Check if receiver resolves directly to a module or class in scope
                 if not cands:
@@ -448,7 +658,7 @@ class GraphBuilder:
                         rc_ent = entities.get(rc)
                         if rc_ent is None:
                             continue
-                        if rc_ent.entity_type == EntityType.CLASS:
+                        if isinstance(rc_ent, ClassEntity):
                             for m_id in find_method_in_class_hierarchy(rc, callee_name):
                                 if m_id not in cands:
                                     cands.append(m_id)
@@ -456,6 +666,10 @@ class GraphBuilder:
                             for s_id in scope_symbols.get(rc, {}).get(callee_name, []):
                                 if s_id not in cands:
                                     cands.append(s_id)
+                            if not cands:
+                                for s_id in import_bindings.get(rc, {}).get(callee_name, []):
+                                    if s_id not in cands:
+                                        cands.append(s_id)
             else:
                 # Bare call: resolve strictly within lexical, module/notebook, or imported scope
                 cands = resolve_name_in_scope(
@@ -463,6 +677,16 @@ class GraphBuilder:
                     callee_name,
                     allowed_types={EntityType.FUNCTION, EntityType.CLASS, EntityType.METHOD},
                 )
+                # Bare callable instance invocation: `tok = BPETokenizer(); tok(prompt)`
+                if not cands:
+                    bound_type = lookup_var_bound_type(rel.source_id, callee_name, src_ent)
+                    if bound_type:
+                        class_cands = resolve_bound_class(rel.source_id, bound_type)
+                        if len(class_cands) == 1:
+                            callable_cands = find_callable_target(class_cands[0])
+                            if callable_cands:
+                                cands = callable_cands
+                                rel.metadata["call_via"] = "callable_instance"
 
             if len(cands) == 1:
                 rel.target_id = cands[0]
@@ -490,13 +714,17 @@ class GraphBuilder:
     # ------------------------------------------------------------------
 
     def _discover_files(self, repo_path: Path) -> list[Path]:
-        """Recursively find all supported files, excluding common noise dirs."""
+        """Recursively find all supported files, excluding noise dirs and unit test files."""
         files: list[Path] = []
         for file in repo_path.rglob("*"):
             if file.suffix not in self.SUPPORTED_EXTENSIONS:
                 continue
             rel_parts = file.relative_to(repo_path).parts
             if any(pattern in rel_parts for pattern in self.exclude_patterns):
+                continue
+            if self.exclude_test_files and file.suffix == ".py" and (
+                file.name.startswith("test_") or file.name.endswith("_test.py")
+            ):
                 continue
             files.append(file)
         return sorted(files)

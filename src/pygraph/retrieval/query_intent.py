@@ -1,4 +1,4 @@
-"""Rule-based Query Intent Classifier and QueryPlan for Relation-Aware GraphRAG (P1)."""
+"""Rule-based English Query Intent Classifier and Graph-Aware Symbol Linker (Module 4)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ from enum import StrEnum
 
 from loguru import logger
 
-from pygraph.models import RelationType
+from pygraph.graph.schema import KnowledgeGraph
+from pygraph.models import Entity, EntityType, RelationType
 
 
 class QueryIntent(StrEnum):
@@ -28,9 +29,7 @@ class QueryIntent(StrEnum):
 
 @dataclass
 class QueryPlan:
-    """
-    Structured retrieval plan produced by `QueryIntentClassifier` (SKILL.md §9.2).
-    """
+    """Structured retrieval plan produced by `QueryIntentClassifier`."""
 
     intent: QueryIntent
     relation_types: list[str] = field(default_factory=list)
@@ -38,6 +37,7 @@ class QueryPlan:
     max_hops: int = 0
     confidence: float = 0.5
     target_symbol: str | None = None
+    target_symbols: list[str] = field(default_factory=list)
     matched_rule: str = ""
 
 
@@ -46,48 +46,75 @@ _DOTTED_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*(?:[./][A-Za-z0-9_]+)+)\b")
 _CAMEL_OR_SNAKE_RE = re.compile(
     r"\b([A-Z]+[a-z0-9]+[A-Z][a-zA-Z0-9]*|[A-Z]{2,}[a-zA-Z0-9]*|[a-zA-Z_][a-zA-Z0-9_]*_[a-zA-Z0-9_]+)\b"
 )
+_QUOTED_RE = re.compile(r"['\"]([A-Za-z_][A-Za-z0-9_./]*)['\"]")
+_KEYWORD_SYMBOL_RE = re.compile(
+    r"\b(?:class|function|method|module|file|symbol)\s+([A-Za-z_][A-Za-z0-9_./]*)",
+    re.IGNORECASE,
+)
+_TOKEN_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_./]*\b")
 
-_NON_SYMBOL_WORDS = frozenset(
+_QUERY_STOPWORDS = frozenset(
     {
         "what",
         "which",
         "where",
         "when",
         "who",
+        "whom",
+        "whose",
         "why",
         "how",
         "does",
         "do",
+        "did",
         "is",
         "are",
+        "was",
+        "were",
+        "be",
+        "been",
         "can",
         "the",
         "this",
         "that",
         "these",
         "those",
-        "from",
-        "into",
-        "with",
-        "for",
         "and",
         "or",
+        "for",
+        "from",
         "in",
+        "inside",
+        "within",
+        "into",
         "of",
-        "to",
-        "by",
         "on",
+        "to",
+        "with",
+        "by",
         "at",
+        "as",
+        "an",
+        "all",
+        "list",
+        "show",
+        "find",
+        "explain",
+        "describe",
         "call",
         "calls",
         "called",
         "calling",
+        "caller",
+        "callers",
         "invoke",
         "invokes",
         "invoked",
         "import",
         "imports",
         "imported",
+        "importer",
+        "importers",
         "inherit",
         "inherits",
         "inherited",
@@ -97,24 +124,46 @@ _NON_SYMBOL_WORDS = frozenset(
         "extends",
         "derive",
         "derives",
+        "implement",
+        "implements",
+        "implemented",
         "contain",
         "contains",
         "contained",
         "define",
         "defines",
         "defined",
+        "declare",
+        "declares",
+        "declared",
+        "located",
+        "used",
+        "use",
+        "base",
+        "parent",
+        "super",
+        "class",
+        "classes",
         "function",
         "functions",
         "method",
         "methods",
-        "class",
-        "classes",
+        "attribute",
+        "attributes",
+        "member",
+        "members",
+        "symbol",
+        "symbols",
         "module",
         "modules",
         "file",
         "files",
         "package",
         "packages",
+        "notebook",
+        "notebooks",
+        "cell",
+        "cells",
         "repo",
         "repository",
         "codebase",
@@ -125,52 +174,234 @@ _NON_SYMBOL_WORDS = frozenset(
         "summarize",
         "overview",
         "structure",
+        "work",
+        "works",
+        "purpose",
     }
 )
 
 
-def _extract_target_symbol(question: str) -> str | None:
-    """Extract the most likely explicit code symbol or file path mentioned in *question*."""
-    # 1. Backtick-quoted identifier: `Trainer.run`, `mingpt/model.py`, `LoRALayer`
-    m = _BACKTICK_RE.search(question)
-    if m:
-        cand = m.group(1).strip().rstrip("()")
-        if cand:
-            return cand
+# ---------------------------------------------------------------------------
+# Symbol Candidate Extraction & Graph-Aware Entity Linking
+# ---------------------------------------------------------------------------
 
-    # 2. Dotted symbol or file path: `Trainer.run`, `trainer.py`, `mingpt/trainer.py`
+
+def _clean_symbol_token(tok: str) -> str:
+    clean = tok.strip().strip("`'\"()[]{}:,;?").rstrip(".")
+    if clean.endswith("()"):
+        clean = clean[:-2]
+    return clean
+
+
+def _extract_symbol_candidates(question: str) -> list[str]:
+    """Extract ordered explicit code symbol or file-path candidates from *question*."""
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw: str) -> None:
+        cand = _clean_symbol_token(raw)
+        if not cand or cand.lower() in _QUERY_STOPWORDS or cand in seen:
+            return
+        seen.add(cand)
+        candidates.append(cand)
+
+    # 1. Backtick-quoted identifiers (`MyClass.method`, `pkg/module.py`, `MyClass`)
+    for m in _BACKTICK_RE.finditer(question):
+        _add(m.group(1))
+
+    # 2. Dotted symbols or file paths (`MyClass.method`, `module.py`, `pkg/module.py`)
     for dm in _DOTTED_RE.finditer(question):
-        cand = dm.group(1).strip().rstrip(".")
-        if cand.lower() not in _NON_SYMBOL_WORDS:
-            return cand
+        _add(dm.group(1))
 
-    # 3. CamelCase or snake_case identifier: `CausalSelfAttention`, `trigger_callbacks`
+    # 3. CamelCase, ALLCAPS, or snake_case identifiers (`MyComponent`, `helper_func`)
     for cm in _CAMEL_OR_SNAKE_RE.finditer(question):
-        cand = cm.group(1).strip()
-        if cand.lower() not in _NON_SYMBOL_WORDS:
-            return cand
+        _add(cm.group(1))
 
-    # 4. Quoted string ("Trainer" or 'Trainer')
-    qm = re.search(r"['\"]([A-Za-z_][A-Za-z0-9_.]*)['\"]", question)
-    if qm:
-        cand = qm.group(1).strip()
-        if cand.lower() not in _NON_SYMBOL_WORDS:
-            return cand
+    # 4. Quoted identifiers ("MyClass" or 'MyClass')
+    for qm in _QUOTED_RE.finditer(question):
+        _add(qm.group(1))
 
-    # 5. Token immediately following `class `, `function `, `method `, `module `, `file `, `hàm `, `lớp `
-    kw_m = re.search(
-        r"\b(?:class|function|method|module|file|hàm|lớp|phương thức)\s+([A-Za-z_][A-Za-z0-9_.]*)",
-        question,
-    )
-    if kw_m:
-        cand = kw_m.group(1).strip()
-        if cand.lower() not in _NON_SYMBOL_WORDS:
-            return cand
+    # 5. Token immediately following `class `, `function `, `method `, `module `, `file `
+    for km in _KEYWORD_SYMBOL_RE.finditer(question):
+        _add(km.group(1))
 
-    return None
+    return candidates
 
 
-# Single-step rule table: (intent, relation_type, direction, confidence, rule_name, regex_patterns)
+def _extract_explicit_code_candidates(question: str) -> list[str]:
+    """Return high-confidence code-formatted candidates (backticks, dotted, or snake_case)."""
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw: str) -> None:
+        cand = _clean_symbol_token(raw)
+        if not cand or cand.lower() in _QUERY_STOPWORDS or cand in seen:
+            return
+        seen.add(cand)
+        out.append(cand)
+
+    for m in _BACKTICK_RE.finditer(question):
+        _add(m.group(1))
+    for dm in _DOTTED_RE.finditer(question):
+        _add(dm.group(1))
+    for tok in _TOKEN_RE.findall(question):
+        if "_" in tok and len(tok) >= 3:
+            _add(tok)
+    return out
+
+
+def extract_symbol_mentions(
+    question: str,
+    graph: KnowledgeGraph,
+    *,
+    target_symbol: str | None = None,
+    target_symbols: list[str] | None = None,
+) -> list[Entity]:
+    """
+    Resolve explicit symbol or file names mentioned in *question* against *graph*.
+
+    Priority:
+    1. Explicit `target_symbols` / `target_symbol` from `QueryPlan` (if provided).
+    2. Backtick-quoted spans (e.g. `` `MyClass.method` `` or `` `pkg/module.py` ``).
+    3. Dotted identifiers/file paths, then code-like tokens matching graph entities.
+    """
+    matched: list[Entity] = []
+    seen_ids: set[str] = set()
+
+    def _add_entities(ents: list[Entity]) -> None:
+        for e in ents:
+            if e.id not in seen_ids:
+                seen_ids.add(e.id)
+                matched.append(e)
+
+    def _lookup_token(tok: str, *, allow_bare_module: bool = True) -> list[Entity]:
+        clean = _clean_symbol_token(tok)
+        if not clean:
+            return []
+        hits = graph.get_entity_by_name(clean)
+        if hits:
+            if not allow_bare_module:
+                hits = [
+                    e
+                    for e in hits
+                    if e.entity_type not in (EntityType.MODULE, EntityType.NOTEBOOK)
+                ]
+            if hits:
+                return hits
+        norm_clean = clean.replace("\\", "/")
+        if norm_clean.endswith((".py", ".ipynb")):
+            return [
+                e
+                for e in graph.entities.values()
+                if (e.file_path == norm_clean or e.file_path.endswith(f"/{norm_clean}"))
+                and e.entity_type in (EntityType.MODULE, EntityType.NOTEBOOK)
+            ]
+        return []
+
+    # 1. Explicit target_symbols / target_symbol
+    explicit_targets: list[str] = []
+    if target_symbols:
+        explicit_targets.extend(target_symbols)
+    elif target_symbol:
+        explicit_targets.append(target_symbol)
+
+    for sym in explicit_targets:
+        _add_entities(_lookup_token(sym))
+    if matched:
+        return matched
+
+    # 2. Backticked identifiers
+    for m in _BACKTICK_RE.finditer(question):
+        _add_entities(_lookup_token(m.group(1)))
+    if matched:
+        return matched
+
+    # 3. Dotted tokens first (e.g. `MyClass.method`, `module.py`), then single identifiers
+    tokens = _TOKEN_RE.findall(question)
+    dotted_tokens = [t for t in tokens if "." in t or "/" in t]
+    for tok in dotted_tokens:
+        _add_entities(_lookup_token(tok))
+    if matched:
+        return matched
+
+    for tok in tokens:
+        if len(tok) < 2:
+            continue
+        if tok.lower() in _QUERY_STOPWORDS and not any(c.isupper() for c in tok):
+            continue
+        # Avoid matching common lowercase English prose words ("model", "setup", "data")
+        # against bare module/notebook stems (`model.py`, `setup.py`).
+        is_code_like = ("_" in tok) or any(c.isupper() for c in tok)
+        _add_entities(_lookup_token(tok, allow_bare_module=is_code_like))
+
+    return matched
+
+
+# ---------------------------------------------------------------------------
+# English Intent Classification Rules
+# ---------------------------------------------------------------------------
+
+# Multi-hop explicit two-step patterns (checked first)
+_MULTI_HOP_RULES: list[tuple[list[str], list[str], float, str, re.Pattern[str]]] = [
+    # Subclasses of X -> methods they contain
+    (
+        [RelationType.INHERITS.value, RelationType.CONTAINS.value],
+        ["in", "out"],
+        0.90,
+        "multihop_subclasses_methods",
+        re.compile(
+            r"(?:subclasses\s+of|classes\s+(?:that\s+)?(?:inherit\s+from|extend|derive\s+from))"
+            r".+\b(?:methods?|functions?|members?)\b",
+            re.I,
+        ),
+    ),
+    # Class X -> methods it contains -> functions those methods call
+    (
+        [RelationType.CONTAINS.value, RelationType.CALLS.value],
+        ["out", "out"],
+        0.90,
+        "multihop_class_methods_calls",
+        re.compile(
+            r"(?:methods?\s+(?:of|in|inside|defined\s+(?:in|inside))\s+(?:class\s+)?.+\b(?:call|invoke)\b)",
+            re.I,
+        ),
+    ),
+    # Functions called by functions that X calls (2-hop CALLS out)
+    (
+        [RelationType.CALLS.value, RelationType.CALLS.value],
+        ["out", "out"],
+        0.88,
+        "multihop_two_step_calls_out",
+        re.compile(
+            r"\b(?:transitively\s+call|2-hop\s+calls|indirectly\s+call|"
+            r"functions?\s+called\s+by\s+(?:the\s+)?functions?\s+that.+call)\b",
+            re.I,
+        ),
+    ),
+    # Modules/files that import the module/file defining X
+    (
+        [RelationType.CONTAINS.value, RelationType.IMPORTS.value],
+        ["in", "in"],
+        0.88,
+        "multihop_container_imported_by",
+        re.compile(
+            r"\b(?:which|what)\s+(?:modules?|files?)\s+import\s+the\s+(?:module|file)\s+that\s+(?:defines?|contains?)\b",
+            re.I,
+        ),
+    ),
+]
+
+_GLOBAL_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(
+        r"\b(?:overall\s+architecture|high[- ]level\s+(?:overview|architecture|structure)|"
+        r"summarize\s+(?:this|the)\s+(?:repo|repository|codebase|project)|"
+        r"what\s+is\s+(?:this|the)\s+(?:repo|repository|codebase|project)\s+about|"
+        r"main\s+components\s+of\s+(?:this|the)\s+(?:repo|repository|codebase|project))\b",
+        re.I,
+    ),
+]
+
+# Single-step rule table: (intent, relation_type, direction, confidence, rule_name, patterns)
 _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern[str]]]] = [
     # --- CALLS_OUT (outgoing CALLS: caller -> callee) ---
     (
@@ -190,13 +421,10 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
                 re.I,
             ),
             re.compile(
-                r"\b(?:list|show|find)\s+(?:all\s+)?(?:functions?|methods?|calls?)\s+(?:called|invoked|made)\s+(?:by|in|inside)\b",
+                r"\b(?:list|show|find)\s+(?:all\s+)?(?:functions?|methods?|calls?)\s+(?:called|invoked|made)\s+(?:by|in|inside|within)\b",
                 re.I,
             ),
-            re.compile(
-                r"(?:gọi\s+(?:những|các)?\s*(?:hàm|phương thức)\s+nào|gọi\s+tới\s+(?:hàm|phương thức)\s+nào)",
-                re.I,
-            ),
+            re.compile(r"^\s*does\s+.+\b(?:call|invoke)\b", re.I),
         ],
     ),
     # --- CALLED_BY (incoming CALLS: caller <- callee) ---
@@ -211,18 +439,8 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
                 r"\b(?:what|which|who)\s+(?:(?:functions?|methods?|classes|modules?|files?|places?)\s+)?(?:calls?|invokes?)\b",
                 re.I,
             ),
-            re.compile(
-                r"\bwhere\s+is\b.+\b(?:called|invoked|used)\b",
-                re.I,
-            ),
-            re.compile(
-                r"\b(?:find|list|show)\s+(?:all\s+)?callers?\s+of\b",
-                re.I,
-            ),
-            re.compile(
-                r"(?:(?:hàm|phương thức|lớp|file|nơi)\s+nào\s+gọi\b|được\s+gọi\s+(?:bởi|ở\s+đâu|trong\s+hàm\s+nào))",
-                re.I,
-            ),
+            re.compile(r"\bwhere\s+is\b.+\b(?:called|invoked)\b", re.I),
+            re.compile(r"\b(?:find|list|show)\s+(?:all\s+)?callers?\s+of\b", re.I),
         ],
     ),
     # --- IMPORTS_OUT (outgoing IMPORTS: importer -> imported) ---
@@ -238,13 +456,11 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
                 re.I,
             ),
             re.compile(
-                r"\b(?:what|which)\s+(?:modules?|packages?|symbols?)\s+(?:are|is)\s+imported\s+(?:by|in|inside)\b",
+                r"\b(?:what|which)\s+(?:modules?|packages?|symbols?)\s+(?:are|is)\s+imported\s+(?:by|in|inside|within)\b",
                 re.I,
             ),
-            re.compile(
-                r"(?:import\s+(?:những|các)?\s*(?:module|thư viện|file|gói|symbol)\s+nào|import\s+những\s+gì)",
-                re.I,
-            ),
+            re.compile(r"\b(?:list|show|find)\s+(?:all\s+)?imports?\s+(?:of|in|inside)\b", re.I),
+            re.compile(r"^\s*does\s+.+\bimport\b", re.I),
         ],
     ),
     # --- IMPORTED_BY (incoming IMPORTS: importer <- imported) ---
@@ -259,17 +475,11 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
                 r"\b(?:what|which|who)\s+(?:(?:modules?|files?|packages?|scripts?|notebooks?)\s+)?imports?\b",
                 re.I,
             ),
-            re.compile(
-                r"\bwhere\s+is\b.+\bimported\b",
-                re.I,
-            ),
-            re.compile(
-                r"(?:(?:module|file|tệp)\s+nào\s+import\b|được\s+import\s+(?:ở\s+đâu|bởi\s+file\s+nào))",
-                re.I,
-            ),
+            re.compile(r"\bwhere\s+is\b.+\bimported\b", re.I),
+            re.compile(r"\b(?:find|list|show)\s+(?:all\s+)?importers?\s+of\b", re.I),
         ],
     ),
-    # --- SUBCLASSES (incoming INHERITS: child -> base, so from base we follow incoming INHERITS) ---
+    # --- SUBCLASSES (incoming INHERITS: child -> base) ---
     (
         QueryIntent.SUBCLASSES,
         RelationType.INHERITS.value,
@@ -285,14 +495,8 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
                 r"\b(?:what|which)\s+(?:are\s+the\s+)?(?:subclasses|child\s+classes|derived\s+classes)\s+of\b",
                 re.I,
             ),
-            re.compile(
-                r"\bwho\s+(?:inherits\s+from|extends|subclasses)\b",
-                re.I,
-            ),
-            re.compile(
-                r"(?:(?:những|các)?\s*(?:lớp|class)\s+nào\s+kế\s+thừa\s+từ|lớp\s+con\s+của)",
-                re.I,
-            ),
+            re.compile(r"\bwho\s+(?:inherits\s+from|extends|subclasses)\b", re.I),
+            re.compile(r"\b(?:list|show|find)\s+(?:all\s+)?subclasses\s+of\b", re.I),
         ],
     ),
     # --- INHERITS_FROM (outgoing INHERITS: child -> base) ---
@@ -311,14 +515,8 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
                 r"\b(?:what|which)\s+(?:is|are)\s+the\s+(?:base|parent|super)\s*class(?:es)?\s+of\b",
                 re.I,
             ),
-            re.compile(
-                r"\bfrom\s+(?:what|which)\s+class\s+does\b.+\b(?:inherit|derive)\b",
-                re.I,
-            ),
-            re.compile(
-                r"(?:kế\s+thừa\s+từ\s+(?:lớp|class)\s+nào|lớp\s+cha\s+của)",
-                re.I,
-            ),
+            re.compile(r"\bfrom\s+(?:what|which)\s+class\s+does\b.+\b(?:inherit|derive)\b", re.I),
+            re.compile(r"^\s*does\s+.+\b(?:inherit\s+from|derive\s+from|extend|subclass)\b", re.I),
         ],
     ),
     # --- CONTAINS (outgoing CONTAINS: container -> member) ---
@@ -330,15 +528,13 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "contains_out_rule",
         [
             re.compile(
-                r"\b(?:what|which)\s+(?:methods?|functions?|classes|attributes?|members?|symbols?|cells?)\s+(?:are\s+(?:defined|contained|declared|implemented|inside)\s+(?:in|by|within)|does\s+.+\s+(?:contain|define|have|declare))\b",
+                r"\b(?:what|which)\s+(?:methods?|functions?|classes|attributes?|members?|symbols?|cells?)\s+"
+                r"(?:are\s+(?:(?:defined|contained|declared|implemented|located)\s+)?(?:in|inside|by|within)"
+                r"|does\s+.+\s+(?:contain|define|have|declare|implement))\b",
                 re.I,
             ),
             re.compile(
-                r"\b(?:list|show)\s+(?:all\s+)?(?:methods?|functions?|classes)\s+(?:in|of|inside)\b",
-                re.I,
-            ),
-            re.compile(
-                r"(?:(?:chứa|định\s+nghĩa|có)\s+(?:những|các)?\s*(?:hàm|phương\s+thức|lớp|class|method)\s+nào|(?:hàm|phương\s+thức|lớp)\s+nào\s+được\s+định\s+nghĩa\s+trong)",
+                r"\b(?:list|show|find)\s+(?:all\s+)?(?:methods?|functions?|classes|members?)\s+(?:in|of|inside|within)\b",
                 re.I,
             ),
         ],
@@ -352,96 +548,46 @@ _SINGLE_HOP_RULES: list[tuple[QueryIntent, str, str, float, str, list[re.Pattern
         "container_of_rule",
         [
             re.compile(
-                r"\b(?:which|what)\s+(?:class|module|file|notebook)\s+(?:contains|defines|declares|owns|has)\b",
+                r"\b(?:which|what)\s+(?:class|module|file|notebook)\s+(?:contains|defines|declares|owns|has|implements)\b",
                 re.I,
             ),
             re.compile(
-                r"\bwhere\s+is\s+(?:the\s+)?(?:class|function|method)?\s*`?[A-Za-z_][A-Za-z0-9_.]*`?\s+(?:defined|declared|located|implemented)\b",
-                re.I,
-            ),
-            re.compile(
-                r"(?:(?:lớp|class|module|file)\s+nào\s+(?:chứa|định\s+nghĩa)|được\s+định\s+nghĩa\s+ở\s+(?:lớp|file|module|đâu))",
+                r"\bwhere\s+is\s+(?:the\s+)?(?:class|function|method|symbol)?\s*`?[A-Za-z_][A-Za-z0-9_.]*`?\s+(?:defined|declared|located|implemented)\b",
                 re.I,
             ),
         ],
     ),
 ]
 
-# Multi-hop explicit two-step patterns
-_MULTI_HOP_RULES: list[tuple[list[str], list[str], float, str, re.Pattern[str]]] = [
-    # Subclasses of X -> methods they contain
-    (
-        [RelationType.INHERITS.value, RelationType.CONTAINS.value],
-        ["in", "out"],
-        0.90,
-        "multihop_subclasses_methods",
-        re.compile(
-            r"(?:subclasses\s+of|classes\s+that\s+inherit\s+from).+(?:what\s+methods|methods\s+defined|contain)",
-            re.I,
-        ),
-    ),
-    # Class X -> methods it contains -> functions those methods call
-    (
-        [RelationType.CONTAINS.value, RelationType.CALLS.value],
-        ["out", "out"],
-        0.90,
-        "multihop_class_methods_calls",
-        re.compile(
-            r"(?:methods\s+(?:of|in)\s+class|methods\s+defined\s+in).+\b(?:call|invoke)\b",
-            re.I,
-        ),
-    ),
-    # Functions called by functions that X calls (2-hop CALLS out)
-    (
-        [RelationType.CALLS.value, RelationType.CALLS.value],
-        ["out", "out"],
-        0.88,
-        "multihop_two_step_calls_out",
-        re.compile(
-            r"\b(?:transitively\s+call|2-hop\s+calls|functions\s+called\s+by\s+the\s+functions\s+that.+call)\b",
-            re.I,
-        ),
-    ),
-    # Modules that import the module/file containing X
-    (
-        [RelationType.CONTAINS.value, RelationType.IMPORTS.value],
-        ["in", "in"],
-        0.88,
-        "multihop_container_imported_by",
-        re.compile(
-            r"\b(?:which|what)\s+(?:modules?|files?)\s+import\s+the\s+(?:module|file)\s+that\s+(?:defines|contains)\b",
-            re.I,
-        ),
-    ),
-]
-
-_GLOBAL_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(
-        r"\b(?:overall\s+architecture|high[- ]level\s+(?:overview|architecture|structure)|summarize\s+(?:this|the)\s+(?:repo|repository|codebase|project)|what\s+is\s+(?:this|the)\s+(?:repo|repository|project)\s+about|main\s+components\s+of\s+(?:this|the)\s+(?:repo|repository))\b",
-        re.I,
-    ),
-    re.compile(
-        r"(?:tổng\s+quan\s+(?:kiến\s+trúc|dự\s+án|repo)|kiến\s+trúc\s+tổng\s+thể|repo\s+này\s+làm\s+gì|tóm\s+tắt\s+toàn\s+bộ\s+repo)",
-        re.I,
-    ),
-]
+# Guarded usage pattern: only trigger CALLED_BY on "where is X used" when X is a code symbol
+_WHERE_USED_RE = re.compile(r"\bwhere\s+is\b.+\bused\b", re.I)
 
 _SEMANTIC_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"\b(?:how\s+does|how\s+is|why\s+does|why\s+is|explain\s+how|what\s+is\s+the\s+purpose\s+of|where\s+is\s+the\s+.+\s+(?:calculated|computed|handled))\b", re.I),
-    re.compile(r"(?:hoạt\s+động\s+như\s+thế\s+nào|tại\s+sao|giải\s+thích\s+cơ\s+chế|được\s+tính\s+toán\s+như\s+thế\s+nào)", re.I),
+    re.compile(
+        r"\b(?:how\s+(?:does|do|is|are)|why\s+(?:does|do|is|are)|"
+        r"explain(?:\s+how|\s+why|\s+what)?|describe(?:\s+how)?|"
+        r"what\s+is\s+the\s+purpose\s+of|what\s+does\s+.+\s+do\b|"
+        r"where\s+is\s+(?:the\s+)?.+\s+(?:calculated|computed|handled|configured|initialized|applied|used))\b",
+        re.I,
+    ),
 ]
 
 
 class QueryIntentClassifier:
     """
-    Transparent rule-based query intent classifier (SKILL.md §9.1–§9.2).
+    Rule-based English query intent classifier with optional Graph-Aware Symbol Linking.
 
-    Maps natural-language code questions (English or Vietnamese) into a
-    structured `QueryPlan` specifying `intent`, `relation_types`,
-    `directions`, `max_hops`, `confidence`, and `target_symbol`.
+    Maps natural-language English code questions into a structured `QueryPlan`
+    specifying `intent`, `relation_types`, `directions`, `max_hops`, `confidence`,
+    `target_symbol`, and `target_symbols`.
     """
 
-    def classify(self, question: str) -> QueryPlan:
+    def classify(
+        self,
+        question: str,
+        *,
+        graph: KnowledgeGraph | None = None,
+    ) -> QueryPlan:
         q = (question or "").strip()
         if not q:
             return QueryPlan(
@@ -450,7 +596,32 @@ class QueryIntentClassifier:
                 matched_rule="empty_query",
             )
 
-        target_symbol = _extract_target_symbol(q)
+        raw_candidates = _extract_symbol_candidates(q)
+        explicit_code_cands = _extract_explicit_code_candidates(q)
+        matched_graph_entities: list[Entity] = []
+
+        if graph is not None:
+            matched_graph_entities = extract_symbol_mentions(
+                q, graph, target_symbols=raw_candidates or None
+            )
+            if matched_graph_entities:
+                target_symbols = list(
+                    dict.fromkeys(
+                        e.file_path
+                        if e.entity_type in (EntityType.MODULE, EntityType.NOTEBOOK)
+                        else (e.qualified_name or e.name)
+                        for e in matched_graph_entities
+                    )
+                )
+            else:
+                # Preserve only explicit code-formatted identifiers (e.g. `NonExistent.foo`)
+                # so downstream abstention can detect nonexistent symbol queries, while
+                # dropping unlinked tech nouns like "HuggingFace" or "PyTorch".
+                target_symbols = explicit_code_cands
+        else:
+            target_symbols = raw_candidates
+
+        primary_symbol = target_symbols[0] if target_symbols else None
 
         # 1. Check explicit multi-hop patterns first
         for rel_seq, dir_seq, conf, rule_name, pattern in _MULTI_HOP_RULES:
@@ -461,13 +632,14 @@ class QueryIntentClassifier:
                     directions=list(dir_seq),
                     max_hops=len(rel_seq),
                     confidence=conf,
-                    target_symbol=target_symbol,
+                    target_symbol=primary_symbol,
+                    target_symbols=target_symbols,
                     matched_rule=rule_name,
                 )
                 logger.debug(f"QueryIntentClassifier: {plan}")
                 return plan
 
-        # 2. Check GLOBAL repository/architecture overview patterns (Option B hook)
+        # 2. Check GLOBAL repository/architecture overview patterns
         for idx, pat in enumerate(_GLOBAL_PATTERNS):
             if pat.search(q):
                 plan = QueryPlan(
@@ -476,7 +648,8 @@ class QueryIntentClassifier:
                     directions=[],
                     max_hops=0,
                     confidence=0.90,
-                    target_symbol=target_symbol,
+                    target_symbol=primary_symbol,
+                    target_symbols=target_symbols,
                     matched_rule=f"global_overview_{idx}",
                 )
                 logger.debug(f"QueryIntentClassifier: {plan}")
@@ -492,11 +665,27 @@ class QueryIntentClassifier:
                         directions=[direction],
                         max_hops=1,
                         confidence=conf,
-                        target_symbol=target_symbol,
+                        target_symbol=primary_symbol,
+                        target_symbols=target_symbols,
                         matched_rule=rule_name,
                     )
                     logger.debug(f"QueryIntentClassifier: {plan}")
                     return plan
+
+        # 3b. Guarded "where is <code_symbol> used?" -> CALLED_BY only if a real code symbol is named
+        if _WHERE_USED_RE.search(q) and (matched_graph_entities or explicit_code_cands):
+            plan = QueryPlan(
+                intent=QueryIntent.CALLED_BY,
+                relation_types=[RelationType.CALLS.value],
+                directions=["in"],
+                max_hops=1,
+                confidence=0.85,
+                target_symbol=primary_symbol,
+                target_symbols=target_symbols,
+                matched_rule="called_by_where_used_symbol",
+            )
+            logger.debug(f"QueryIntentClassifier: {plan}")
+            return plan
 
         # 4. Check semantic code-explanation patterns
         for idx, pat in enumerate(_SEMANTIC_PATTERNS):
@@ -507,7 +696,8 @@ class QueryIntentClassifier:
                     directions=[],
                     max_hops=0,
                     confidence=0.80,
-                    target_symbol=target_symbol,
+                    target_symbol=primary_symbol,
+                    target_symbols=target_symbols,
                     matched_rule=f"semantic_rule_{idx}",
                 )
                 logger.debug(f"QueryIntentClassifier: {plan}")
@@ -520,7 +710,8 @@ class QueryIntentClassifier:
             directions=[],
             max_hops=0,
             confidence=0.40,
-            target_symbol=target_symbol,
+            target_symbol=primary_symbol,
+            target_symbols=target_symbols,
             matched_rule="fallback_unknown",
         )
         logger.debug(f"QueryIntentClassifier: {plan}")

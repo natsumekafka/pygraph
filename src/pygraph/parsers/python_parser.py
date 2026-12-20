@@ -5,9 +5,11 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from loguru import logger
 
+from pygraph.config import get_settings
 from pygraph.models import (
     ClassEntity,
     CodeChunk,
@@ -47,13 +49,20 @@ class PythonParser:
         repo_name: str = "",
         repo_root: str | Path | None = None,
         *,
-        chunk_max_lines: int = 200,
-        chunk_overlap_lines: int = 20,
+        chunk_max_lines: int | None = None,
+        chunk_overlap_lines: int | None = None,
     ) -> None:
+        idx_cfg = get_settings().index
         self.repo_name = repo_name
         self.repo_root = Path(repo_root).resolve() if repo_root else None
-        self.chunk_max_lines = chunk_max_lines
-        self.chunk_overlap_lines = chunk_overlap_lines
+        self.chunk_max_lines = (
+            chunk_max_lines if chunk_max_lines is not None else idx_cfg.chunk_max_lines
+        )
+        self.chunk_overlap_lines = (
+            chunk_overlap_lines
+            if chunk_overlap_lines is not None
+            else idx_cfg.chunk_overlap_lines
+        )
 
     # ------------------------------------------------------------------
     # Public API
@@ -84,8 +93,9 @@ class PythonParser:
         container_id: str | None = None,
         create_module_entity: bool = True,
         cell_index: int | None = None,
+        tree: ast.Module | None = None,
     ) -> tuple[list[Entity], list[Relation], list[CodeChunk]]:
-        """Parse Python source code from a string.
+        """Parse Python source code from a string (or pre-parsed AST).
 
         Args:
             source: Python source code as a string.
@@ -96,16 +106,18 @@ class PythonParser:
             create_module_entity: Whether to emit a top-level ModuleEntity. Set False
                 when parsing a notebook cell so it does not collide with NotebookEntity.
             cell_index: Optional notebook cell index for provenance.
+            tree: Optional pre-parsed `ast.Module` to avoid parsing the same source twice.
 
         Returns:
             Tuple of (entities, relations, chunks).
         """
         rel_path = normalize_rel_path(file_path, repo_root or self.repo_root)
-        try:
-            tree = ast.parse(source, filename=rel_path)
-        except SyntaxError as exc:
-            logger.warning(f"Syntax error in {rel_path} (cell={cell_index}): {exc}")
-            return [], [], []
+        if tree is None:
+            try:
+                tree = ast.parse(source, filename=rel_path)
+            except SyntaxError as exc:
+                logger.warning(f"Syntax error in {rel_path} (cell={cell_index}): {exc}")
+                return [], [], []
 
         visitor = _ASTVisitor(
             rel_path=rel_path,
@@ -126,6 +138,16 @@ class PythonParser:
 # ---------------------------------------------------------------------------
 # Internal AST Visitor
 # ---------------------------------------------------------------------------
+
+
+def _is_module_docstring_stmt(stmt: ast.stmt, index: int) -> bool:
+    """Return True if *stmt* is the leading module docstring expression."""
+    return (
+        index == 0
+        and isinstance(stmt, ast.Expr)
+        and isinstance(stmt.value, ast.Constant)
+        and isinstance(stmt.value.value, str)
+    )
 
 
 class _ASTVisitor(ast.NodeVisitor):
@@ -158,7 +180,7 @@ class _ASTVisitor(ast.NodeVisitor):
         self.chunks: list[CodeChunk] = []
         self._seen_relations: set[tuple[str, str, str, str]] = set()
 
-        # Stack tracks (short_name, entity_type)
+        # Stack tracks (actual_id_segment, entity_type), preserving `#2` disambiguators
         self._scope_stack: list[tuple[str, EntityType]] = []
 
         if container_id is not None:
@@ -197,8 +219,8 @@ class _ASTVisitor(ast.NodeVisitor):
         definitions are deterministically disambiguated with ``#2``, ``#3``, etc.
         """
         parts = [self._container_id]
-        for scope_name, _ in self._scope_stack:
-            parts.append(scope_name)
+        for scope_seg, _ in self._scope_stack:
+            parts.append(scope_seg)
         if name:
             parts.append(name)
         base_id = "::".join(parts)
@@ -209,8 +231,8 @@ class _ASTVisitor(ast.NodeVisitor):
         return base_id if count == 1 else f"{base_id}#{count}"
 
     def _make_qualified_name(self, name: str) -> str:
-        """Build dotted symbol path within the module/cell (e.g. ``GPT.forward``)."""
-        parts = [scope_name for scope_name, _ in self._scope_stack]
+        """Build dotted symbol path within the module/cell (e.g. ``MyClass.method``)."""
+        parts = [scope_seg.split("#", 1)[0] for scope_seg, _ in self._scope_stack]
         if name:
             parts.append(name)
         return ".".join(parts)
@@ -229,26 +251,43 @@ class _ASTVisitor(ast.NodeVisitor):
             )
         return ""
 
+    def _get_verbatim_span(self, start_lineno: int, end_lineno: int) -> str:
+        """Return exact verbatim source lines for the 1-based inclusive range."""
+        if start_lineno < 1 or end_lineno < start_lineno:
+            return ""
+        return "\n".join(self.source_lines[start_lineno - 1 : end_lineno])
+
     def _get_decorators(
         self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
     ) -> list[str]:
         return [ast.unparse(d) for d in node.decorator_list]
 
-    def _add_chunk(self, entity: Entity) -> None:
+    def _add_chunk(
+        self,
+        entity: Entity,
+        *,
+        chunk_id_base: str | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> None:
         if not entity.source_code or not entity.source_code.strip():
             return
-        context_name = self._scope_stack[-1][0] if self._scope_stack else ""
-        base_meta: dict = {
+        context_name = (
+            self._scope_stack[-1][0].split("#", 1)[0] if self._scope_stack else ""
+        )
+        base_meta: dict[str, Any] = {
             "symbol_name": entity.name,
             "qualified_name": entity.qualified_name,
         }
+        if extra_meta:
+            base_meta.update(extra_meta)
         if self.cell_index is not None:
             base_meta["cell_index"] = self.cell_index
 
+        id_base = chunk_id_base or f"chunk::{entity.id}"
         lines = entity.source_code.splitlines()
         if len(lines) <= self.chunk_max_lines:
             chunk = CodeChunk(
-                id=f"chunk::{entity.id}",
+                id=id_base,
                 entity_id=entity.id,
                 entity_type=entity.entity_type,
                 content=entity.source_code,
@@ -277,11 +316,7 @@ class _ASTVisitor(ast.NodeVisitor):
             sub_end = sub_start + len(sub_lines) - 1
             sub_meta = dict(base_meta)
             sub_meta["part_index"] = part_idx
-            chunk_id = (
-                f"chunk::{entity.id}"
-                if part_idx == 0
-                else f"chunk::{entity.id}::part::{part_idx}"
-            )
+            chunk_id = id_base if part_idx == 0 else f"{id_base}::part::{part_idx}"
             self.chunks.append(
                 CodeChunk(
                     id=chunk_id,
@@ -326,23 +361,81 @@ class _ASTVisitor(ast.NodeVisitor):
                     )
 
     # ------------------------------------------------------------------
-    # Visitors
+    # Module Header/Import & Module Exec Chunks
     # ------------------------------------------------------------------
 
-    def _add_module_exec_chunk(self, node: ast.Module) -> None:
-        """Emit a bounded CodeChunk for top-level executable code in a .py script.
+    def _add_module_header_chunks(self, node: ast.Module) -> None:
+        """Emit bounded, line-accurate chunk(s) covering top-level imports & module docstring.
 
-        Covers script entrypoints (e.g. ``if __name__ == "__main__":``) and top-level
-        calls that live outside any class/function so graph edges originating from
-        a ``MODULE`` entity resolve to retrievable evidence chunks without duplicating
-        class/function bodies or polluting the index with import-only ``__init__.py`` files.
+        Ensures `ModuleEntity` nodes always have verbatim import evidence so `IMPORTS`
+        queries retrieve exact import lines rather than falling back to `if __name__` blocks
+        or returning empty results for library modules.
         """
         if self._module_entity is None:
             return
-        top_exec_stmts = [
-            stmt
-            for idx, stmt in enumerate(node.body)
-            if not isinstance(
+
+        runs: list[list[ast.stmt]] = []
+        current_run: list[ast.stmt] = []
+
+        for idx, stmt in enumerate(node.body):
+            is_header_stmt = isinstance(stmt, (ast.Import, ast.ImportFrom)) or (
+                _is_module_docstring_stmt(stmt, idx) and bool(self._module_entity.docstring.strip())
+            )
+            if is_header_stmt:
+                current_run.append(stmt)
+            else:
+                if current_run:
+                    runs.append(current_run)
+                    current_run = []
+        if current_run:
+            runs.append(current_run)
+
+        for run_idx, run_stmts in enumerate(runs):
+            raw_start = run_stmts[0].lineno
+            raw_end = run_stmts[-1].end_lineno or run_stmts[-1].lineno
+            content = self._get_verbatim_span(raw_start, raw_end)
+            if not content.strip():
+                continue
+
+            header_entity = Entity(
+                id=self._module_entity.id,
+                name=self._module_entity.name,
+                entity_type=EntityType.MODULE,
+                file_path=self._module_entity.file_path,
+                line_start=raw_start + self.line_offset,
+                line_end=raw_end + self.line_offset,
+                docstring=self._module_entity.docstring if run_idx == 0 else "",
+                source_code=content,
+                repo_name=self.repo_name,
+                qualified_name=self._module_entity.qualified_name or self._module_entity.name,
+                cell_index=self.cell_index,
+            )
+            id_base = (
+                f"chunk::{self._module_entity.id}::header"
+                if run_idx == 0
+                else f"chunk::{self._module_entity.id}::header::{run_idx}"
+            )
+            self._add_chunk(
+                header_entity,
+                chunk_id_base=id_base,
+                extra_meta={"chunk_kind": "module_header"},
+            )
+
+    def _add_module_exec_chunks(self, node: ast.Module) -> None:
+        """Emit bounded, line-accurate chunk(s) for contiguous top-level executable blocks.
+
+        Covers script entrypoints (e.g. ``if __name__ == "__main__":``) and top-level
+        calls that live outside any class/function. Grouping into contiguous AST runs
+        and slicing verbatim source lines guarantees exact line numbers even when split.
+        """
+        if self._module_entity is None:
+            return
+
+        runs: list[list[ast.stmt]] = []
+        current_run: list[ast.stmt] = []
+
+        for idx, stmt in enumerate(node.body):
+            is_excluded = isinstance(
                 stmt,
                 (
                     ast.ClassDef,
@@ -351,51 +444,65 @@ class _ASTVisitor(ast.NodeVisitor):
                     ast.Import,
                     ast.ImportFrom,
                 ),
-            )
-            and not (
-                idx == 0
-                and isinstance(stmt, ast.Expr)
-                and isinstance(stmt.value, ast.Constant)
-                and isinstance(stmt.value.value, str)
-            )
-        ]
-        if not top_exec_stmts:
-            return
+            ) or _is_module_docstring_stmt(stmt, idx)
+            if is_excluded:
+                if current_run:
+                    runs.append(current_run)
+                    current_run = []
+            else:
+                current_run.append(stmt)
+        if current_run:
+            runs.append(current_run)
 
-        has_control_or_call = any(
-            isinstance(
-                s,
-                (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try),
+        exec_idx = 0
+        for run_stmts in runs:
+            has_control_or_call = any(
+                isinstance(
+                    s,
+                    (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try),
+                )
+                for s in run_stmts
+            ) or any(
+                isinstance(child, ast.Call)
+                for child in _iter_direct_scope_nodes(run_stmts)
             )
-            for s in top_exec_stmts
-        ) or any(
-            isinstance(child, ast.Call)
-            for child in _iter_direct_scope_nodes(top_exec_stmts)
-        )
-        if not has_control_or_call:
-            return
+            if not has_control_or_call:
+                continue
 
-        segments = [seg for s in top_exec_stmts if (seg := self._get_source_segment(s))]
-        content = "\n\n".join(segments).strip()
-        if not content:
-            return
+            raw_start = run_stmts[0].lineno
+            raw_end = run_stmts[-1].end_lineno or run_stmts[-1].lineno
+            content = self._get_verbatim_span(raw_start, raw_end)
+            if not content.strip():
+                continue
 
-        start_line = top_exec_stmts[0].lineno + self.line_offset
-        end_line = (top_exec_stmts[-1].end_lineno or top_exec_stmts[-1].lineno) + self.line_offset
-        mod_chunk_entity = Entity(
-            id=self._module_entity.id,
-            name=self._module_entity.name,
-            entity_type=EntityType.MODULE,
-            file_path=self._module_entity.file_path,
-            line_start=start_line,
-            line_end=end_line,
-            docstring=self._module_entity.docstring,
-            source_code=content,
-            repo_name=self.repo_name,
-            qualified_name=self._module_entity.qualified_name or self._module_entity.name,
-            cell_index=self.cell_index,
-        )
-        self._add_chunk(mod_chunk_entity)
+            mod_chunk_entity = Entity(
+                id=self._module_entity.id,
+                name=self._module_entity.name,
+                entity_type=EntityType.MODULE,
+                file_path=self._module_entity.file_path,
+                line_start=raw_start + self.line_offset,
+                line_end=raw_end + self.line_offset,
+                docstring=self._module_entity.docstring if exec_idx == 0 else "",
+                source_code=content,
+                repo_name=self.repo_name,
+                qualified_name=self._module_entity.qualified_name or self._module_entity.name,
+                cell_index=self.cell_index,
+            )
+            id_base = (
+                f"chunk::{self._module_entity.id}::main"
+                if exec_idx == 0
+                else f"chunk::{self._module_entity.id}::main::{exec_idx}"
+            )
+            self._add_chunk(
+                mod_chunk_entity,
+                chunk_id_base=id_base,
+                extra_meta={"chunk_kind": "module_main"},
+            )
+            exec_idx += 1
+
+    # ------------------------------------------------------------------
+    # Visitors
+    # ------------------------------------------------------------------
 
     def visit_Module(self, node: ast.Module) -> None:
         if self._module_entity is not None:
@@ -403,30 +510,36 @@ class _ASTVisitor(ast.NodeVisitor):
             bindings = _collect_type_bindings(node.body)
             if bindings:
                 self._module_entity.metadata["type_bindings"] = bindings
-            self._add_module_exec_chunk(node)
+            self._add_module_header_chunks(node)
+            self._add_module_exec_chunks(node)
         # Collect top-level calls in module / notebook cell body
         self._collect_direct_calls(self._container_id, node.body)
         self.generic_visit(node)
 
     def visit_Import(self, node: ast.Import) -> None:
         lineno = getattr(node, "lineno", 0) + self.line_offset
+        enclosing_scope = self._make_id("") if self._scope_stack else None
         for alias in node.names:
             if self._module_entity is not None:
                 self._module_entity.dependencies.append(alias.name)
+            meta: dict[str, Any] = {
+                "raw_target": alias.name,
+                "module": alias.name,
+                "imported_name": "",
+                "alias": alias.asname or "",
+                "level": 0,
+                "lineno": lineno,
+            }
+            if enclosing_scope is not None:
+                meta["enclosing_scope"] = enclosing_scope
+                meta["is_local_import"] = True
             self._add_relation(
                 Relation(
                     source_id=self._container_id,
                     target_id=alias.name,
                     relation_type=RelationType.IMPORTS,
                     resolution_status=ResolutionStatus.UNRESOLVED,
-                    metadata={
-                        "raw_target": alias.name,
-                        "module": alias.name,
-                        "imported_name": "",
-                        "alias": alias.asname or "",
-                        "level": 0,
-                        "lineno": lineno,
-                    },
+                    metadata=meta,
                 )
             )
         self.generic_visit(node)
@@ -436,6 +549,7 @@ class _ASTVisitor(ast.NodeVisitor):
         module_name = node.module or ""
         lineno = getattr(node, "lineno", 0) + self.line_offset
         dots = "." * level
+        enclosing_scope = self._make_id("") if self._scope_stack else None
 
         for alias in node.names:
             if module_name:
@@ -446,20 +560,25 @@ class _ASTVisitor(ast.NodeVisitor):
             if self._module_entity is not None:
                 self._module_entity.dependencies.append(raw_target)
 
+            meta: dict[str, Any] = {
+                "raw_target": raw_target,
+                "module": module_name,
+                "imported_name": alias.name,
+                "alias": alias.asname or "",
+                "level": level,
+                "lineno": lineno,
+            }
+            if enclosing_scope is not None:
+                meta["enclosing_scope"] = enclosing_scope
+                meta["is_local_import"] = True
+
             self._add_relation(
                 Relation(
                     source_id=self._container_id,
                     target_id=raw_target,
                     relation_type=RelationType.IMPORTS,
                     resolution_status=ResolutionStatus.UNRESOLVED,
-                    metadata={
-                        "raw_target": raw_target,
-                        "module": module_name,
-                        "imported_name": alias.name,
-                        "alias": alias.asname or "",
-                        "level": level,
-                        "lineno": lineno,
-                    },
+                    metadata=meta,
                 )
             )
         self.generic_visit(node)
@@ -520,7 +639,8 @@ class _ASTVisitor(ast.NodeVisitor):
             entity.metadata["type_bindings"] = cls_bindings
         self._collect_direct_calls(class_id, node.body)
 
-        self._scope_stack.append((node.name, EntityType.CLASS))
+        scope_segment = class_id.rsplit("::", 1)[-1]
+        self._scope_stack.append((scope_segment, EntityType.CLASS))
         self.generic_visit(node)
         self._scope_stack.pop()
 
@@ -533,7 +653,7 @@ class _ASTVisitor(ast.NodeVisitor):
         is_method = parent_type == EntityType.CLASS
         parent_full_id = self._make_id("") if self._scope_stack else self._container_id
 
-        params = []
+        params: list[dict[str, str]] = []
         for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
             annotation = ast.unparse(arg.annotation) if arg.annotation else ""
             params.append({"name": arg.arg, "type": annotation})
@@ -584,7 +704,10 @@ class _ASTVisitor(ast.NodeVisitor):
             entity.metadata["type_bindings"] = fn_bindings
         self._collect_direct_calls(func_id, node.body)
 
-        self._scope_stack.append((node.name, EntityType.METHOD if is_method else EntityType.FUNCTION))
+        scope_segment = func_id.rsplit("::", 1)[-1]
+        self._scope_stack.append(
+            (scope_segment, EntityType.METHOD if is_method else EntityType.FUNCTION)
+        )
         self.generic_visit(node)
         self._scope_stack.pop()
 
@@ -635,9 +758,9 @@ def _collect_type_bindings(stmts: list[ast.stmt]) -> dict[str, str]:
     Conservatively extract static local/attribute constructor and annotated type bindings.
 
     Examples:
-        - ``trainer = Trainer(...)`` -> ``{"trainer": "Trainer"}``
-        - ``self.attn = CausalSelfAttention(...)`` -> ``{"self.attn": "CausalSelfAttention"}``
-        - ``model: GPT = ...`` -> ``{"model": "GPT"}``
+        - ``obj = MyClass(...)`` -> ``{"obj": "MyClass"}``
+        - ``self.comp = Component(...)`` -> ``{"self.comp": "Component"}``
+        - ``item: MyClass = ...`` -> ``{"item": "MyClass"}``
     """
     bindings: dict[str, str] = {}
     for node in _iter_direct_scope_nodes(stmts):

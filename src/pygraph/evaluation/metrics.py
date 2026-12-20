@@ -1,4 +1,4 @@
-"""Evaluation metrics for retrieval, efficiency, citation validity, and abstention (SKILL.md §12)."""
+"""Evaluation metrics, IR-standard span matching, and paired statistical tests (Module 7)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
+
+import numpy as np
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,7 @@ class RetrievedSpan:
 
 @dataclass
 class BenchmarkQuestion:
-    """Ground-truth benchmark item following SKILL.md §11.3."""
+    """Ground-truth benchmark item with verified gold evidence spans."""
 
     id: str
     repository: str
@@ -85,12 +87,41 @@ def _norm_path(path: str) -> str:
 
 
 def span_matches_gold(retrieved: RetrievedSpan, gold: GoldEvidenceSpan) -> bool:
-    """Return True if *retrieved* matches *gold* by file path, cell index, and line overlap."""
+    """Return True if *retrieved* accurately matches *gold* without enclosing-class inflation.
+
+    Match criteria (matching normalized `file_path` and `cell_index`):
+    1. Line IoU >= 0.35 (exact/near-exact symbol match), OR
+    2. Retrieved chunk is a valid sub-slice inside gold (`ret_cov >= 0.80` and `gold_cov >= 0.20`), OR
+    3. Retrieved chunk covers >= 80% of gold and is not grossly wider than gold
+       (`ret_len <= max(3 * gold_len, gold_len + 15)`), preventing a 100-line enclosing
+       `ClassEntity` chunk from automatically claiming credit for every small `Method` inside it.
+    """
     if _norm_path(retrieved.file_path) != _norm_path(gold.file):
         return False
     if gold.cell_index is not None and retrieved.cell_index != gold.cell_index:
         return False
-    return retrieved.start_line <= gold.end_line and retrieved.end_line >= gold.start_line
+
+    ov_start = max(retrieved.start_line, gold.start_line)
+    ov_end = min(retrieved.end_line, gold.end_line)
+    if ov_start > ov_end:
+        return False
+
+    overlap = ov_end - ov_start + 1
+    ret_len = max(1, retrieved.end_line - retrieved.start_line + 1)
+    gold_len = max(1, gold.end_line - gold.start_line + 1)
+    union = ret_len + gold_len - overlap
+
+    iou = overlap / union
+    if iou >= 0.35:
+        return True
+
+    ret_cov = overlap / ret_len
+    gold_cov = overlap / gold_len
+    if ret_cov >= 0.80 and gold_cov >= 0.20:
+        return True
+    if gold_cov >= 0.80 and ret_len <= max(gold_len * 3, gold_len + 15):
+        return True
+    return False
 
 
 def compute_retrieval_metrics(
@@ -100,15 +131,13 @@ def compute_retrieval_metrics(
     """
     Compute standard IR retrieval metrics against gold source spans.
 
-    Definition (constant across B0, B1, B2, P1, and ablations):
-    - A retrieved item is *relevant* if it overlaps at least one gold span
-      (matching normalized file_path, notebook cell_index, and line range).
-    - **Recall@k**: fraction of unique gold spans covered by the top-k retrieved items.
-    - **Precision@5**: fraction of top-5 retrieved items that match at least one gold span.
+    Definition (constant across B1, B2, B3, B4, P1, and ablations):
+    - **Recall@k**: fraction of unique gold spans matched by the top-k retrieved items.
+    - **Precision@5**: fraction of top-5 ranks (`relevant_in_5 / 5`) that match a gold span.
     - **F1@5**: harmonic mean of Precision@5 and Recall@5.
     - **MRR**: reciprocal rank (`1 / rank`) of the first relevant retrieved item.
-    - **nDCG@5**: binary-relevance normalized Discounted Cumulative Gain at k=5,
-      counting each unique gold span at most once (prevents subchunk inflation).
+    - **nDCG@5**: binary-relevance nDCG at k=5 with strict 1-to-1 gold credit per rank,
+      guaranteeing `nDCG@5 in [0, 1]` and `1.0` for optimal ranking.
     """
     n_gold = len(gold_evidence)
     if n_gold == 0:
@@ -124,7 +153,6 @@ def compute_retrieval_metrics(
     def _matched_gold_indices(item: RetrievedSpan) -> list[int]:
         return [idx for idx, g in enumerate(gold_evidence) if span_matches_gold(item, g)]
 
-    # Recall@5 and Recall@10 (unique gold spans covered)
     covered_5: set[int] = set()
     covered_10: set[int] = set()
     relevant_in_5 = 0
@@ -143,8 +171,7 @@ def compute_retrieval_metrics(
 
     recall_5 = len(covered_5) / n_gold
     recall_10 = len(covered_10) / n_gold
-    top5_denom = min(5, len(retrieved))
-    precision_5 = (relevant_in_5 / top5_denom) if top5_denom > 0 else 0.0
+    precision_5 = relevant_in_5 / 5.0
     f1_5 = (
         (2.0 * precision_5 * recall_5) / (precision_5 + recall_5)
         if (precision_5 + recall_5) > 0
@@ -152,14 +179,14 @@ def compute_retrieval_metrics(
     )
     mrr = (1.0 / first_rel_rank) if first_rel_rank > 0 else 0.0
 
-    # nDCG@5 (each unique gold span gains credit once at its earliest rank)
+    # Strict 1-to-1 nDCG@5: each rank claims at most one uncredited gold span
     dcg = 0.0
     credited: set[int] = set()
     for rank, item in enumerate(retrieved[:5], 1):
         new_hits = [idx for idx in _matched_gold_indices(item) if idx not in credited]
         if new_hits:
             dcg += 1.0 / math.log2(rank + 1)
-            credited.update(new_hits)
+            credited.add(new_hits[0])
 
     ideal_hits = min(5, n_gold)
     idcg = sum(1.0 / math.log2(r + 1) for r in range(1, ideal_hits + 1))
@@ -214,12 +241,67 @@ def compute_abstention_metrics(
     }
 
 
+def paired_significance_test(
+    baseline_scores: Sequence[float],
+    proposed_scores: Sequence[float],
+    *,
+    n_bootstrap: int = 2000,
+    n_permutations: int = 5000,
+    seed: int = 42,
+) -> dict[str, float]:
+    """
+    Non-parametric paired statistical comparison (`proposed - baseline`) using NumPy.
+
+    Computes:
+    - `mean_diff`: mean paired improvement (`proposed - baseline`).
+    - `ci95_low`, `ci95_high`: paired bootstrap 95% confidence interval.
+    - `p_value`: two-sided paired sign-flip permutation test p-value (Smucker et al., CIKM 2007).
+    """
+    x = np.asarray(baseline_scores, dtype=np.float64)
+    y = np.asarray(proposed_scores, dtype=np.float64)
+    if x.shape != y.shape or x.size == 0:
+        return {
+            "n_pairs": 0.0,
+            "mean_diff": 0.0,
+            "ci95_low": 0.0,
+            "ci95_high": 0.0,
+            "p_value": 1.0,
+        }
+
+    diffs = y - x
+    n = diffs.size
+    obs_diff = float(np.mean(diffs))
+    rng = np.random.default_rng(seed)
+
+    # 1. Paired Bootstrap 95% CI
+    boot_indices = rng.integers(0, n, size=(n_bootstrap, n))
+    boot_means = diffs[boot_indices].mean(axis=1)
+    ci_low, ci_high = np.percentile(boot_means, [2.5, 97.5])
+
+    # 2. Two-sided Paired Sign-Flip Permutation Test
+    if np.all(diffs == 0.0):
+        p_val = 1.0
+    else:
+        signs = rng.choice(np.array([-1.0, 1.0]), size=(n_permutations, n))
+        perm_means = np.abs((signs * diffs).mean(axis=1))
+        exceed = int(np.sum(perm_means >= abs(obs_diff) - 1e-12))
+        p_val = (exceed + 1.0) / (n_permutations + 1.0)
+
+    return {
+        "n_pairs": float(n),
+        "mean_diff": round(obs_diff, 4),
+        "ci95_low": round(float(ci_low), 4),
+        "ci95_high": round(float(ci_high), 4),
+        "p_value": round(float(p_val), 4),
+    }
+
+
 def _mean(vals: Sequence[float]) -> float:
     return round(sum(vals) / len(vals), 4) if vals else 0.0
 
 
 def aggregate_strategy_records(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """Aggregate retrieval, efficiency, citation, and abstention metrics for one strategy."""
+    """Aggregate retrieval, efficiency, citation, abstention, and answer quality metrics."""
     answerable_recs = [r for r in records if r.get("answerable", True)]
 
     retrieval_keys = ("recall@5", "recall@10", "precision@5", "f1@5", "mrr", "ndcg@5")
@@ -258,7 +340,7 @@ def aggregate_strategy_records(records: Sequence[dict[str, Any]]) -> dict[str, A
             "edges_traversed": _mean([float(r["efficiency"]["edges_traversed"]) for r in group]),
         }
 
-    # Citation & abstention summary (when generation was executed)
+    # Citation, abstention & optional human/judge answer quality summary
     gen_recs = [r for r in records if r.get("answer_category") is not None]
     grounding: dict[str, float] = {}
     if gen_recs:
@@ -276,6 +358,20 @@ def aggregate_strategy_records(records: Sequence[dict[str, Any]]) -> dict[str, A
             else 0.0,
             **compute_abstention_metrics(gen_recs),
         }
+        correctness_vals = [
+            float(r["answer_correctness"])
+            for r in gen_recs
+            if r.get("answer_correctness") is not None
+        ]
+        faithfulness_vals = [
+            float(r["faithfulness"])
+            for r in gen_recs
+            if r.get("faithfulness") is not None
+        ]
+        if correctness_vals:
+            grounding["mean_answer_correctness"] = _mean(correctness_vals)
+        if faithfulness_vals:
+            grounding["mean_faithfulness"] = _mean(faithfulness_vals)
 
     return {
         "total_questions": len(records),
