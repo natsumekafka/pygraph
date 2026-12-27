@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
+
 import httpx
 from loguru import logger
 from tenacity import retry, stop_after_attempt, wait_exponential
@@ -78,6 +81,61 @@ class LLMClient:
                 resp = await client.post(endpoint, json=payload)
                 resp.raise_for_status()
                 return resp.json().get("response", "")
+
+    async def stream_complete(
+        self,
+        prompt: str,
+        system: str = "",
+        *,
+        think: bool = False,
+    ) -> AsyncIterator[str]:
+        """Stream response tokens incrementally from local Ollama (`stream=True`)."""
+        payload: dict = {
+            "model": self.model,
+            "stream": True,
+            "options": {
+                "temperature": self.temperature,
+                "seed": self.seed,
+                "num_predict": self.max_tokens,
+                "num_ctx": self.num_ctx,
+                "repeat_penalty": 1.15,
+                "repeat_last_n": 128,
+            },
+        }
+        if "qwen3" in self.model.lower():
+            payload["think"] = think
+
+        if system:
+            payload["messages"] = [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ]
+            endpoint = f"{self.base_url}/api/chat"
+        else:
+            payload["prompt"] = prompt
+            endpoint = f"{self.base_url}/api/generate"
+
+        async with (
+            httpx.AsyncClient(timeout=self.timeout) as client,
+            client.stream("POST", endpoint, json=payload) as resp,
+        ):
+            resp.raise_for_status()
+            async for line in resp.aiter_lines():
+                if not line:
+                    continue
+                try:
+                    chunk = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                token = (
+                    chunk.get("message", {}).get("content", "")
+                    if system
+                    else chunk.get("response", "")
+                )
+                if token:
+                    yield str(token)
+                if chunk.get("done"):
+                    break
 
     async def list_models(self) -> list[str]:
         """Return list of locally available Ollama models."""

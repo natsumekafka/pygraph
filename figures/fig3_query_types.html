@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figure 3 — Per-Query-Type Recall@5 Heatmap (Held-Out Test)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .toolbar {
+      width: 100%;
+      max-width: 1240px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar span {
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .toolbar strong {
+      color: #073957;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: #0b5582;
+      color: #0b5582;
+      background: #e9f2f8;
+    }
+
+    .btn-primary {
+      background: #0b5582;
+      border-color: #0b5582;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #073957;
+      color: #ffffff;
+    }
+
+    .stage-wrap {
+      width: 100%;
+      max-width: 1240px;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid #dbe3ec;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      padding: 16px;
+    }
+
+    svg.fig-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .bar-hover {
+      transition: opacity 0.14s ease;
+    }
+
+    .bar-hover:hover {
+      opacity: 0.84;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+
+      .toolbar {
+        display: none;
+      }
+
+      .stage-wrap {
+        box-shadow: none;
+        border: none;
+        padding: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="toolbar">
+    <span><strong>Figure 3 — Per-Query-Type Recall@5 Heatmap</strong> — 144 Answerable Held-Out Test Questions (9 Query Types) · 5 Retrieval Strategies</span>
+    <div class="actions">
+      <button class="btn" onclick="downloadSVG()">Download SVG</button>
+      <button class="btn btn-primary" onclick="window.print()">Print / Export PDF</button>
+    </div>
+  </div>
+  <div class="stage-wrap">
+    <svg id="fig_query_types" class="fig-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 597">
+      <defs>
+        <linearGradient id="qt-cb" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#F8FAFC" />
+          <stop offset="50%" stop-color="#DBEAFE" />
+          <stop offset="100%" stop-color="#60A5FA" />
+        </linearGradient>
+        <linearGradient id="p1-hdr-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0D6296" />
+          <stop offset="100%" stop-color="#073E61" />
+        </linearGradient>
+      </defs>
+      <rect width="940" height="597" fill="#FFFFFF" />
+
+      <!-- Unified Ocean-Blue Header Cards (Matching Fig 2) -->
+      <rect x="254" y="10" width="128" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="318.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4" fill="#0B5582">BASELINE 1</text>
+      <text x="318.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">Dense RAG</text>
+
+      <rect x="388" y="10" width="128" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="452.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4" fill="#0B5582">BASELINE 2</text>
+      <text x="452.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">Hybrid BM25</text>
+
+      <rect x="522" y="10" width="128" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="586.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4" fill="#0B5582">BASELINE 3</text>
+      <text x="586.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">Ego-Graph</text>
+
+      <rect x="656" y="10" width="128" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="720.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4" fill="#0B5582">BASELINE 4</text>
+      <text x="720.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">HippoRAG-PPR</text>
+
+      <rect x="787" y="10" width="134" height="40" rx="7" fill="url(#p1-hdr-grad)" stroke="#073957" stroke-width="1.2" />
+      <text x="854.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.7" fill="#BAE6FD">PROPOSED</text>
+      <text x="854.0" y="43.0" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">PyGraph</text>
+
+      <rect x="787" y="55" width="134" height="474.0" rx="9" fill="#EFF6FF" stroke="#0B5582" stroke-width="2" />
+      <rect x="16" y="60.0" width="4" height="214.0" rx="2" fill="#0B5582" />
+      <text x="26" y="170.5" font-size="10.0" font-weight="800" fill="#0B5582">Structural</text>
+      <rect x="16" y="292.0" width="4" height="170.0" rx="2" fill="#0F766E" />
+      <text x="26" y="380.5" font-size="10.0" font-weight="800" fill="#0F766E">Non-Typed</text>
+      <line x1="16" y1="474.0" x2="921" y2="474.0" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 3" />
+      <text x="196" y="83.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Inherits</text>
+      <rect x="203" y="70.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="82.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=16</text>
+      <g class="bar-hover"><title>B1 · Inherits (n=16) = 0.375</title><rect x="254" y="60.0" width="128" height="38" rx="6" fill="#e2eefd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="84.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.375</text>
+      <g class="bar-hover"><title>B2 · Inherits (n=16) = 0.479</title><rect x="388" y="60.0" width="128" height="38" rx="6" fill="#dcebfe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="84.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.479</text>
+      <g class="bar-hover"><title>B3 · Inherits (n=16) = 0.375</title><rect x="522" y="60.0" width="128" height="38" rx="6" fill="#e2eefd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="84.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.375</text>
+      <g class="bar-hover"><title>B4 · Inherits (n=16) = 0.406</title><rect x="656" y="60.0" width="128" height="38" rx="6" fill="#e0edfe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="84.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.406</text>
+      <g class="bar-hover"><title>P1 · Inherits (n=16) = 0.948</title><rect x="790" y="60.0" width="128" height="38" rx="6" fill="#6dacfa" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="84.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.948</text>
+      <text x="196" y="127.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Imports</text>
+      <rect x="203" y="114.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="126.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=16</text>
+      <g class="bar-hover"><title>B1 · Imports (n=16) = 0.255</title><rect x="254" y="104.0" width="128" height="38" rx="6" fill="#e9f2fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="128.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.255</text>
+      <g class="bar-hover"><title>B2 · Imports (n=16) = 0.359</title><rect x="388" y="104.0" width="128" height="38" rx="6" fill="#e3eefd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="128.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.359</text>
+      <g class="bar-hover"><title>B3 · Imports (n=16) = 0.255</title><rect x="522" y="104.0" width="128" height="38" rx="6" fill="#e9f2fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="128.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.255</text>
+      <g class="bar-hover"><title>B4 · Imports (n=16) = 0.156</title><rect x="656" y="104.0" width="128" height="38" rx="6" fill="#eff5fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="128.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.156</text>
+      <g class="bar-hover"><title>P1 · Imports (n=16) = 0.906</title><rect x="790" y="104.0" width="128" height="38" rx="6" fill="#77b2fb" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="128.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.906</text>
+      <text x="196" y="171.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Called By</text>
+      <rect x="203" y="158.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="170.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=20</text>
+      <g class="bar-hover"><title>B1 · Called By (n=20) = 0.217</title><rect x="254" y="148.0" width="128" height="38" rx="6" fill="#ebf3fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="172.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.217</text>
+      <g class="bar-hover"><title>B2 · Called By (n=20) = 0.304</title><rect x="388" y="148.0" width="128" height="38" rx="6" fill="#e6f0fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="172.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.304</text>
+      <g class="bar-hover"><title>B3 · Called By (n=20) = 0.217</title><rect x="522" y="148.0" width="128" height="38" rx="6" fill="#ebf3fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="172.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.217</text>
+      <g class="bar-hover"><title>B4 · Called By (n=20) = 0.263</title><rect x="656" y="148.0" width="128" height="38" rx="6" fill="#e9f2fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="172.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.263</text>
+      <g class="bar-hover"><title>P1 · Called By (n=20) = 0.850</title><rect x="790" y="148.0" width="128" height="38" rx="6" fill="#85bafb" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="172.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.850</text>
+      <text x="196" y="215.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Contains</text>
+      <rect x="203" y="202.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="214.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=12</text>
+      <g class="bar-hover"><title>B1 · Contains (n=12) = 0.674</title><rect x="254" y="192.0" width="128" height="38" rx="6" fill="#b0d2fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="216.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.674</text>
+      <g class="bar-hover"><title>B2 · Contains (n=12) = 0.701</title><rect x="388" y="192.0" width="128" height="38" rx="6" fill="#a9cefc" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="216.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#073957">0.701</text>
+      <g class="bar-hover"><title>B3 · Contains (n=12) = 0.674</title><rect x="522" y="192.0" width="128" height="38" rx="6" fill="#b0d2fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="216.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.674</text>
+      <g class="bar-hover"><title>B4 · Contains (n=12) = 0.711</title><rect x="656" y="192.0" width="128" height="38" rx="6" fill="#a7cdfc" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="216.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#073957">0.711</text>
+      <g class="bar-hover"><title>P1 · Contains (n=12) = 0.831</title><rect x="790" y="192.0" width="128" height="38" rx="6" fill="#8abcfb" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="216.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.831</text>
+      <text x="196" y="259.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Calls Out</text>
+      <rect x="203" y="246.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="258.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=20</text>
+      <g class="bar-hover"><title>B1 · Calls Out (n=20) = 0.098</title><rect x="254" y="236.0" width="128" height="38" rx="6" fill="#f2f7fc" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="260.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.098</text>
+      <g class="bar-hover"><title>B2 · Calls Out (n=20) = 0.086</title><rect x="388" y="236.0" width="128" height="38" rx="6" fill="#f3f7fc" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="260.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.086</text>
+      <g class="bar-hover"><title>B3 · Calls Out (n=20) = 0.098</title><rect x="522" y="236.0" width="128" height="38" rx="6" fill="#f2f7fc" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="260.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.098</text>
+      <g class="bar-hover"><title>B4 · Calls Out (n=20) = 0.049</title><rect x="656" y="236.0" width="128" height="38" rx="6" fill="#f5f8fc" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="260.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.049</text>
+      <g class="bar-hover"><title>P1 · Calls Out (n=20) = 0.772</title><rect x="790" y="236.0" width="128" height="38" rx="6" fill="#98c5fc" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="260.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.772</text>
+      <text x="196" y="315.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Semantic</text>
+      <rect x="203" y="302.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="314.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=20</text>
+      <g class="bar-hover"><title>B1 · Semantic (n=20) = 1.000</title><rect x="254" y="292.0" width="128" height="38" rx="6" fill="#60a5fa" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="316.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">1.000</text>
+      <g class="bar-hover"><title>B2 · Semantic (n=20) = 1.000</title><rect x="388" y="292.0" width="128" height="38" rx="6" fill="#60a5fa" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="316.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">1.000</text>
+      <g class="bar-hover"><title>B3 · Semantic (n=20) = 1.000</title><rect x="522" y="292.0" width="128" height="38" rx="6" fill="#60a5fa" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="316.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">1.000</text>
+      <g class="bar-hover"><title>B4 · Semantic (n=20) = 0.850</title><rect x="656" y="292.0" width="128" height="38" rx="6" fill="#85bafb" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="316.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#073957">0.850</text>
+      <g class="bar-hover"><title>P1 · Semantic (n=20) = 1.000</title><rect x="790" y="292.0" width="128" height="38" rx="6" fill="#60a5fa" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="316.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">1.000</text>
+      <text x="196" y="359.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Implicit Struct.</text>
+      <rect x="203" y="346.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="358.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=16</text>
+      <g class="bar-hover"><title>B1 · Implicit Struct. (n=16) = 0.875</title><rect x="254" y="336.0" width="128" height="38" rx="6" fill="#7fb6fb" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="360.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.875</text>
+      <g class="bar-hover"><title>B2 · Implicit Struct. (n=16) = 0.656</title><rect x="388" y="336.0" width="128" height="38" rx="6" fill="#b5d4fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="360.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.656</text>
+      <g class="bar-hover"><title>B3 · Implicit Struct. (n=16) = 0.875</title><rect x="522" y="336.0" width="128" height="38" rx="6" fill="#7fb6fb" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="360.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.875</text>
+      <g class="bar-hover"><title>B4 · Implicit Struct. (n=16) = 0.594</title><rect x="656" y="336.0" width="128" height="38" rx="6" fill="#c4ddfd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="360.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.594</text>
+      <g class="bar-hover"><title>P1 · Implicit Struct. (n=16) = 0.875</title><rect x="790" y="336.0" width="128" height="38" rx="6" fill="#7fb6fb" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="360.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.875</text>
+      <text x="196" y="403.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Multi-Hop</text>
+      <rect x="203" y="390.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="402.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=16</text>
+      <g class="bar-hover"><title>B1 · Multi-Hop (n=16) = 0.599</title><rect x="254" y="380.0" width="128" height="38" rx="6" fill="#c3dcfd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="404.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.599</text>
+      <g class="bar-hover"><title>B2 · Multi-Hop (n=16) = 0.552</title><rect x="388" y="380.0" width="128" height="38" rx="6" fill="#cee3fe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="404.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.552</text>
+      <g class="bar-hover"><title>B3 · Multi-Hop (n=16) = 0.599</title><rect x="522" y="380.0" width="128" height="38" rx="6" fill="#c3dcfd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="404.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.599</text>
+      <g class="bar-hover"><title>B4 · Multi-Hop (n=16) = 0.286</title><rect x="656" y="380.0" width="128" height="38" rx="6" fill="#e7f1fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="404.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.286</text>
+      <g class="bar-hover"><title>P1 · Multi-Hop (n=16) = 0.552</title><rect x="790" y="380.0" width="128" height="38" rx="6" fill="#cee3fe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="404.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.552</text>
+      <text x="196" y="447.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#0F172A">Global</text>
+      <rect x="203" y="434.5" width="40" height="17" rx="8.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9" />
+      <text x="223.0" y="446.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#475569">n=8</text>
+      <g class="bar-hover"><title>B1 · Global (n=8) = 0.260</title><rect x="254" y="424.0" width="128" height="38" rx="6" fill="#e9f2fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="448.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.260</text>
+      <g class="bar-hover"><title>B2 · Global (n=8) = 0.177</title><rect x="388" y="424.0" width="128" height="38" rx="6" fill="#eef4fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="448.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.177</text>
+      <g class="bar-hover"><title>B3 · Global (n=8) = 0.260</title><rect x="522" y="424.0" width="128" height="38" rx="6" fill="#e9f2fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="448.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.260</text>
+      <g class="bar-hover"><title>B4 · Global (n=8) = 0.198</title><rect x="656" y="424.0" width="128" height="38" rx="6" fill="#edf4fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="448.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.198</text>
+      <g class="bar-hover"><title>P1 · Global (n=8) = 0.219</title><rect x="790" y="424.0" width="128" height="38" rx="6" fill="#ebf3fd" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="854.0" y="448.0" text-anchor="middle" font-size="13.8" font-weight="700" fill="#0F172A">0.219</text>
+      <text x="196" y="507.0" text-anchor="end" font-size="11.2" font-weight="800" fill="#073957">Overall Mean</text>
+      <rect x="203" y="494.5" width="40" height="17" rx="8.5" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="0.9" />
+      <text x="223.0" y="506.3" text-anchor="middle" font-size="9.0" font-weight="700" fill="#0B5582">n=144</text>
+      <g class="bar-hover"><title>B1 · Overall Mean (n=144) = 0.487</title><rect x="254" y="484.0" width="128" height="38" rx="6" fill="#dceafe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="318.0" y="508.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.487</text>
+      <g class="bar-hover"><title>B2 · Overall Mean (n=144) = 0.489</title><rect x="388" y="484.0" width="128" height="38" rx="6" fill="#dceafe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="452.0" y="508.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.489</text>
+      <g class="bar-hover"><title>B3 · Overall Mean (n=144) = 0.487</title><rect x="522" y="484.0" width="128" height="38" rx="6" fill="#dceafe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="586.0" y="508.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.487</text>
+      <g class="bar-hover"><title>B4 · Overall Mean (n=144) = 0.392</title><rect x="656" y="484.0" width="128" height="38" rx="6" fill="#e1edfe" stroke="#CBD5E1" stroke-width="0.9" /></g>
+      <text x="720.0" y="508.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#0F172A">0.392</text>
+      <g class="bar-hover"><title>P1 · Overall Mean (n=144) = 0.810</title><rect x="790" y="484.0" width="128" height="38" rx="6" fill="#8fbffc" stroke="#0B5582" stroke-width="1.4" /></g>
+      <text x="854.0" y="508.0" text-anchor="middle" font-size="13.8" font-weight="800" fill="#073957">0.810</text>
+
+      <!-- Compact Single-Frame Footer (Matching Fig 2) -->
+      <rect x="16" y="543.0" width="708" height="42" rx="8" fill="#F4F9FD" stroke="#BFD9EE" stroke-width="1.1" />
+      <line x1="252" y1="550.0" x2="252" y2="578.0" stroke="#D6E6F4" stroke-width="1.1" />
+      <line x1="422" y1="550.0" x2="422" y2="578.0" stroke="#D6E6F4" stroke-width="1.1" />
+      <line x1="590" y1="550.0" x2="590" y2="578.0" stroke="#D6E6F4" stroke-width="1.1" />
+
+      <text x="26" y="558.0" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0B5582">TEST DATASET</text>
+      <text x="26" y="574.5" font-size="9.5" font-weight="800" fill="#0F172A">144 answerable (9 types · 4 repos)</text>
+
+      <text x="262" y="558.0" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0B5582">STRUCTURAL (5 TYPES)</text>
+      <text x="262" y="574.5" font-size="9.5" font-weight="800" fill="#0F172A">84 questions (58.3%)</text>
+
+      <text x="432" y="558.0" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0F766E">NON-TYPED (4 TYPES)</text>
+      <text x="432" y="574.5" font-size="9.5" font-weight="800" fill="#0F172A">60 questions (41.7%)</text>
+
+      <text x="600" y="558.0" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0B5582">METRIC</text>
+      <text x="600" y="574.5" font-size="9.5" font-weight="800" fill="#0F172A">Mean Recall@5</text>
+
+      <text x="738" y="556.0" font-size="8.6" font-weight="800" letter-spacing="0.4" fill="#475569">RECALL@5</text>
+      <rect x="738" y="561.0" width="183" height="10" rx="4" fill="url(#qt-cb)" stroke="#CBD5E1" />
+      <text x="738" y="582.0" text-anchor="start" font-size="9.2" fill="#475569">0.0</text>
+      <text x="829.5" y="582.0" text-anchor="middle" font-size="9.2" fill="#475569">0.5</text>
+      <text x="921" y="582.0" text-anchor="end" font-size="9.2" fill="#475569">1.0</text>
+    </svg>
+  </div>
+  <script>
+    function downloadSVG() {
+      const svg = document.getElementById("fig_query_types");
+      const source = new XMLSerializer().serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fig3_query_types.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+
+</html>

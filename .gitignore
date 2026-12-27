@@ -58,3 +58,7 @@ htmlcov/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local planning notes & thesis manuscript
+*_PLAN.md
+word/

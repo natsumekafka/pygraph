@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figure 1 — PyGraph Relation-Aware Code GraphRAG Pipeline</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .toolbar {
+      width: 100%;
+      max-width: 1220px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar span {
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .toolbar strong {
+      color: #073957;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: #0b5582;
+      color: #0b5582;
+      background: #e9f2f8;
+    }
+
+    .btn-primary {
+      background: #0b5582;
+      border-color: #0b5582;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #073957;
+      color: #ffffff;
+    }
+
+    .stage-wrap {
+      width: 100%;
+      max-width: 1220px;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid #dbe3ec;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      padding: 14px;
+    }
+
+    svg#pipeline {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .card-hover {
+      transition: filter 0.16s ease;
+    }
+
+    .card-hover:hover {
+      filter: drop-shadow(0 6px 12px rgba(11, 85, 130, 0.16));
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+
+      .toolbar {
+        display: none;
+      }
+
+      .stage-wrap {
+        box-shadow: none;
+        border: none;
+        padding: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="toolbar">
+    <span><strong>PyGraph</strong> — Relation-Aware Code GraphRAG Pipeline</span>
+    <div class="actions">
+      <button class="btn" onclick="downloadSVG()">Download SVG</button>
+      <button class="btn btn-primary" onclick="window.print()">Print / Export PDF</button>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <svg id="pipeline" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 755">
+      <defs>
+        <!-- Crisp solid arrowhead -->
+        <marker id="arrow-navy" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7"
+          orient="auto-start-reverse">
+          <path d="M 0.5 1.2 L 9 5 L 0.5 8.8 z" fill="#0B5582" />
+        </marker>
+        <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5"
+          orient="auto-start-reverse">
+          <path d="M 0.5 1.2 L 9 5 L 0.5 8.8 z" fill="#0F766E" />
+        </marker>
+        <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5"
+          orient="auto-start-reverse">
+          <path d="M 0.5 1.2 L 9 5 L 0.5 8.8 z" fill="#B4691E" />
+        </marker>
+        <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5"
+          orient="auto-start-reverse">
+          <path d="M 0.5 1.2 L 9 5 L 0.5 8.8 z" fill="#64748B" />
+        </marker>
+        <marker id="arrow-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6"
+          orient="auto-start-reverse">
+          <path d="M 0.5 1.2 L 9 5 L 0.5 8.8 z" fill="#B91C1C" />
+        </marker>
+
+        <!-- Soft gradients -->
+        <linearGradient id="llm-grad" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0%" stop-color="#0E5A8A" />
+          <stop offset="100%" stop-color="#062B45" />
+        </linearGradient>
+        <radialGradient id="user-bg-grad" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#FFFFFF" />
+          <stop offset="100%" stop-color="#DCEBF7" />
+        </radialGradient>
+        <linearGradient id="user-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1A6590" />
+          <stop offset="100%" stop-color="#093D5E" />
+        </linearGradient>
+        <linearGradient id="p1-card-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#FFFFFF" />
+          <stop offset="100%" stop-color="#F2FBF8" />
+        </linearGradient>
+        <filter id="soft-shadow" x="-6%" y="-6%" width="114%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#0F172A" flood-opacity="0.07" />
+        </filter>
+      </defs>
+
+      <!-- Clean White Background -->
+      <rect width="1220" height="755" fill="#FFFFFF" />
+
+      <!-- ============================================================== -->
+      <!-- 1. TOP: MODERN DEVELOPER / RESEARCHER USER ICON (x=470, y=56)  -->
+      <!-- ============================================================== -->
+      <g transform="translate(470, 56)" filter="url(#soft-shadow)">
+        <!-- Outer crisp badge ring -->
+        <circle cx="0" cy="0" r="32" fill="url(#user-bg-grad)" stroke="#0B5582" stroke-width="1.9" />
+        <clipPath id="avatar-clip">
+          <circle cx="0" cy="0" r="29.5" />
+        </clipPath>
+        <g clip-path="url(#avatar-clip)">
+          <!-- Head & shoulders -->
+          <circle cx="0" cy="-12" r="8.2" fill="url(#user-grad)" />
+          <path d="M-20 26 C-20 7, -12 0, 0 0 C12 0, 20 7, 20 26 Z" fill="url(#user-grad)" />
+          <!-- Sleek modern laptop in foreground -->
+          <rect x="-15.5" y="4" width="31" height="19" rx="3" fill="#FFFFFF" stroke="#0B5582" stroke-width="1.6" />
+          <!-- Tiny teal code icon </> on laptop lid -->
+          <path d="M-5.5 11.2 L-8.5 13.5 L-5.5 15.8 M5.5 11.2 L8.5 13.5 L5.5 15.8 M1.5 10.2 L-1.5 16.8" fill="none"
+            stroke="#0F766E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          <!-- Laptop base -->
+          <line x1="-20" y1="24" x2="20" y2="24" stroke="#073957" stroke-width="2.2" stroke-linecap="round" />
+        </g>
+        <text x="0" y="49" text-anchor="middle" font-size="14" font-weight="800" fill="#073957">User</text>
+      </g>
+
+      <!-- Exact L-shaped arrows: User <-> PyGraph Engine -->
+      <!-- Left: User -> Question -> Engine (x=305) -->
+      <path d="M 436 56 L 305 56 L 305 181" fill="none" stroke="#0B5582" stroke-width="2"
+        marker-end="url(#arrow-navy)" />
+      <rect x="234" y="106" width="142" height="36" rx="5" fill="#F4ECDC" stroke="#1E628C" stroke-width="1.5" />
+      <text x="305" y="129" text-anchor="middle" font-size="13" font-weight="700" fill="#073957">Question</text>
+
+      <!-- Right: Engine -> Grounded Answer & Citations -> User (x=635) -->
+      <path d="M 635 186 L 635 56 L 506 56" fill="none" stroke="#0B5582" stroke-width="2"
+        marker-end="url(#arrow-navy)" />
+      <rect x="536" y="100" width="198" height="46" rx="5" fill="#F4ECDC" stroke="#1E628C" stroke-width="1.5" />
+      <text x="635" y="119" text-anchor="middle" font-size="12.5" font-weight="700" fill="#073957">Grounded
+        Answer</text>
+      <text x="635" y="136" text-anchor="middle" font-size="12.5" font-weight="700" fill="#073957">&amp;
+        Citations</text>
+
+      <!-- ============================================================== -->
+      <!-- 2. CENTER: PyGraph ENGINE (ONLINE PHASE)  x=105..835, y=186..428 -->
+      <!-- ============================================================== -->
+      <rect x="105" y="186" width="730" height="242" rx="18" fill="#F8F7F4" stroke="#CBD5E1" stroke-width="1.8"
+        filter="url(#soft-shadow)" />
+
+      <!-- Engine Header + Compact Online Pill -->
+      <text x="128" y="216" font-size="15.5" font-weight="800" fill="#0F172A">PyGraph Engine</text>
+      <rect x="706" y="198" width="108" height="24" rx="12" fill="#E6F6F3" stroke="#7AC9BE" stroke-width="1.2" />
+      <text x="760" y="214" text-anchor="middle" font-size="10.5" font-weight="800" letter-spacing="0.5"
+        fill="#0F766E">ONLINE PHASE</text>
+
+      <!-- Core Block 1: Intent Classifier & Symbol Linker (x=126..334, y=238..406) -->
+      <g class="card-hover">
+        <rect x="126" y="238" width="208" height="168" rx="12" fill="#FFFFFF" stroke="#0B5582" stroke-width="1.6" />
+        <text x="230" y="264" text-anchor="middle" font-size="13" font-weight="800" fill="#073957">Intent Classifier
+          &amp;</text>
+        <text x="230" y="281" text-anchor="middle" font-size="13" font-weight="800" fill="#073957">Symbol Linker</text>
+
+        <!-- Clean Visual Illustration: Query -> Plan Pills -->
+        <rect x="139" y="294" width="182" height="98" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1" />
+        <rect x="148" y="303" width="164" height="24" rx="5" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1" />
+        <text x="230" y="319" text-anchor="middle" font-size="9.5" font-family="Consolas, monospace"
+          fill="#334155">"What does train call?"</text>
+        <line x1="230" y1="328" x2="230" y2="346" stroke="#0B5582" stroke-width="1.6" marker-end="url(#arrow-navy)" />
+
+        <rect x="148" y="352" width="58" height="26" rx="5" fill="#E6F6F3" stroke="#0F766E" stroke-width="1.2" />
+        <text x="177" y="368" text-anchor="middle" font-size="8.4" font-weight="700" fill="#0F766E">CALLS_OUT</text>
+
+        <rect x="210" y="352" width="54" height="26" rx="5" fill="#E9F2F8" stroke="#0B5582" stroke-width="1.2" />
+        <text x="237" y="368" text-anchor="middle" font-size="8.4" font-weight="700" fill="#0B5582">CALLS:out</text>
+
+        <rect x="268" y="352" width="44" height="26" rx="5" fill="#F4ECDC" stroke="#B4691E" stroke-width="1.2" />
+        <text x="290" y="368" text-anchor="middle" font-size="8.4" font-weight="700" fill="#9A5312">hop=1</text>
+      </g>
+
+      <!-- Arrow 1 -> 2 (exact center y=322) -->
+      <line x1="335" y1="322" x2="361" y2="322" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+
+      <!-- Core Block 2: Typed BFS + Weighted RRF (x=366..584, y=238..406) -->
+      <g class="card-hover">
+        <rect x="366" y="238" width="218" height="168" rx="12" fill="url(#p1-card-grad)" stroke="#0F766E"
+          stroke-width="2" />
+        <text x="475" y="264" text-anchor="middle" font-size="13" font-weight="800" fill="#0A5C55">Typed Directed BFS
+          +</text>
+        <text x="475" y="281" text-anchor="middle" font-size="13" font-weight="800" fill="#0A5C55">Weighted RRF</text>
+
+        <!-- Clean Visual Illustration: Directed Green Edges + Pruned Grey Edges + RRF -->
+        <rect x="379" y="294" width="192" height="98" rx="8" fill="#EDF9F6" stroke="#BFE6DF" stroke-width="1.1" />
+
+        <!-- Pruned edges -->
+        <line x1="414" y1="343" x2="465" y2="376" stroke="#CBD5E1" stroke-width="1.6" stroke-dasharray="3,2" />
+        <line x1="414" y1="343" x2="395" y2="313" stroke="#CBD5E1" stroke-width="1.6" stroke-dasharray="3,2" />
+        <circle cx="465" cy="376" r="5.5" fill="#CBD5E1" />
+        <circle cx="395" cy="313" r="5" fill="#CBD5E1" />
+
+        <!-- Active planned directed edges -->
+        <line x1="424" y1="337" x2="462" y2="317" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow-teal)" />
+        <line x1="425" y1="343" x2="462" y2="343" stroke="#0F766E" stroke-width="2.2" marker-end="url(#arrow-teal)" />
+
+        <!-- Nodes -->
+        <circle cx="414" cy="343" r="11" fill="#0B5582" stroke="#FFFFFF" stroke-width="1.6" />
+        <text x="414" y="346.5" text-anchor="middle" font-size="8" font-weight="700" fill="#FFFFFF">Seed</text>
+        <circle cx="473" cy="314" r="7.5" fill="#0F766E" stroke="#FFFFFF" stroke-width="1.3" />
+        <circle cx="473" cy="343" r="7.5" fill="#0F766E" stroke="#FFFFFF" stroke-width="1.3" />
+
+        <!-- Mini Weighted RRF card -->
+        <rect x="494" y="310" width="68" height="62" rx="6" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.2" />
+        <text x="528" y="325" text-anchor="middle" font-size="8.5" font-weight="800" fill="#065F46">RRF Rank</text>
+        <rect x="502" y="332" width="52" height="7" rx="3.5" fill="#0F766E" />
+        <rect x="502" y="344" width="38" height="7" rx="3.5" fill="#0B5582" opacity="0.78" />
+        <rect x="502" y="356" width="24" height="7" rx="3.5" fill="#7CA0A8" opacity="0.7" />
+      </g>
+
+      <!-- Arrow 2 -> 3 (exact center y=322) -->
+      <line x1="585" y1="322" x2="611" y2="322" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+
+      <!-- Core Block 3: Abstention Gate & Citation Verifier (x=616..814, y=238..406) -->
+      <g class="card-hover">
+        <rect x="616" y="238" width="198" height="168" rx="12" fill="#FFFFFF" stroke="#0B5582" stroke-width="1.6" />
+        <text x="715" y="264" text-anchor="middle" font-size="12.8" font-weight="800" fill="#073957">Abstention Gate
+          &amp;</text>
+        <text x="715" y="281" text-anchor="middle" font-size="12.8" font-weight="800" fill="#073957">Citation
+          Verifier</text>
+
+        <!-- Clean Visual Illustration: Top = Citation Verifier (matches Draft Answer arrow), Bottom = Abstention Gate (matches Prompt arrow) -->
+        <rect x="629" y="294" width="172" height="98" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1" />
+
+        <!-- Top row: Verified Citation Tag (aligned with incoming Draft Answer) -->
+        <rect x="637" y="305" width="156" height="30" rx="6" fill="#E6F6F3" stroke="#0F766E" stroke-width="1.2" />
+        <text x="703" y="323.5" text-anchor="middle" font-size="8.8" font-family="Consolas, monospace" font-weight="700"
+          fill="#065F46">[file.py:L72-217]</text>
+        <circle cx="778" cy="320" r="9" fill="#0F766E" />
+        <path d="M773.8 320 L776.8 323 L782.6 316.6" fill="none" stroke="#FFFFFF" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" />
+
+        <!-- Bottom row: Abstention Gate (aligned with outgoing Prompt arrow at y=362) -->
+        <rect x="637" y="349" width="76" height="28" rx="6" fill="#FDF4E7" stroke="#B4691E" stroke-width="1.2" />
+        <text x="675" y="366.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#9A5312">Gate Check</text>
+        <line x1="714" y1="363" x2="732" y2="363" stroke="#B91C1C" stroke-width="1.6" marker-end="url(#arrow-red)" />
+        <rect x="737" y="349" width="56" height="28" rx="6" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.2" />
+        <text x="765" y="366.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#991B1B">Abstain</text>
+      </g>
+
+      <!-- ============================================================== -->
+      <!-- 3. RIGHT SIDE: DRAFT ANSWER + PROMPT + LOCAL LLM               -->
+      <!-- ============================================================== -->
+      <!-- Top horizontal arrow: Local LLM -> Draft Answer -> PyGraph Engine (y=266) -->
+      <line x1="1062" y1="266" x2="841" y2="266" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+      <rect x="888" y="246" width="136" height="40" rx="5" fill="#F4ECDC" stroke="#1E628C" stroke-width="1.5" />
+      <text x="956" y="270.5" text-anchor="middle" font-size="13" font-weight="700" fill="#073957">Draft Answer</text>
+
+      <!-- Bottom horizontal arrow: PyGraph Engine -> Prompt (y=362) -->
+      <line x1="836" y1="362" x2="880" y2="362" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+
+      <!-- Prompt Card (x=886..1026, y=306..430) -->
+      <g class="card-hover">
+        <rect x="886" y="306" width="140" height="124" rx="10" fill="#FFFFFF" stroke="#0B5582" stroke-width="1.7" />
+        <text x="956" y="328" text-anchor="middle" font-size="13.5" font-weight="800" fill="#073957">Prompt</text>
+        <rect x="900" y="338" width="112" height="28" rx="5" fill="#F4ECDC" stroke="#1E628C" stroke-width="1.2" />
+        <text x="956" y="356" text-anchor="middle" font-size="11.5" font-weight="700" fill="#073957">Question</text>
+        <text x="956" y="381" text-anchor="middle" font-size="14" font-weight="800" fill="#0B5582">+</text>
+        <rect x="900" y="387" width="112" height="33" rx="5" fill="#F4ECDC" stroke="#1E628C" stroke-width="1.2" />
+        <text x="956" y="401" text-anchor="middle" font-size="10.2" font-weight="700" fill="#073957">Code
+          Evidence</text>
+        <text x="956" y="414" text-anchor="middle" font-size="10.2" font-weight="700" fill="#073957">&amp; Graph
+          Trace</text>
+      </g>
+
+      <!-- Arrow: Prompt -> Local LLM (y=362) -->
+      <line x1="1027" y1="362" x2="1057" y2="362" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+
+      <!-- Sleek Modern Local LLM Card (x=1063..1195, y=244..404 — model-agnostic) -->
+      <g class="card-hover" filter="url(#soft-shadow)">
+        <rect x="1063" y="244" width="132" height="160" rx="14" fill="url(#llm-grad)" stroke="#38BDF8"
+          stroke-opacity="0.35" stroke-width="1.2" />
+
+        <!-- Inner Neural / Transformer Attention Visual Panel -->
+        <rect x="1075" y="256" width="108" height="80" rx="9" fill="#041D30" fill-opacity="0.58" stroke="#7DD3FC"
+          stroke-opacity="0.25" stroke-width="1" />
+
+        <g transform="translate(1129, 296)">
+          <!-- Translucent neural connections (3 -> 4 -> 3 layers) -->
+          <g stroke="#38BDF8" stroke-opacity="0.32" stroke-width="1">
+            <line x1="-34" y1="-20" x2="0" y2="-24" /><line x1="-34" y1="-20" x2="0" y2="-8" />
+            <line x1="-34" y1="-20" x2="0" y2="8" /><line x1="-34" y1="0" x2="0" y2="-24" />
+            <line x1="-34" y1="0" x2="0" y2="-8" /><line x1="-34" y1="0" x2="0" y2="8" />
+            <line x1="-34" y1="0" x2="0" y2="24" /><line x1="-34" y1="20" x2="0" y2="-8" />
+            <line x1="-34" y1="20" x2="0" y2="8" /><line x1="-34" y1="20" x2="0" y2="24" />
+            <line x1="0" y1="-24" x2="34" y2="-20" /><line x1="0" y1="-24" x2="34" y2="0" />
+            <line x1="0" y1="-8" x2="34" y2="-20" /><line x1="0" y1="-8" x2="34" y2="0" />
+            <line x1="0" y1="-8" x2="34" y2="20" /><line x1="0" y1="8" x2="34" y2="-20" />
+            <line x1="0" y1="8" x2="34" y2="0" /><line x1="0" y1="8" x2="34" y2="20" />
+            <line x1="0" y1="24" x2="34" y2="0" /><line x1="0" y1="24" x2="34" y2="20" />
+          </g>
+          <!-- Highlighted active attention pathways -->
+          <g stroke="#2DD4BF" stroke-width="1.65" stroke-opacity="0.92">
+            <line x1="-34" y1="0" x2="0" y2="-8" />
+            <line x1="0" y1="-8" x2="34" y2="0" />
+            <line x1="-34" y1="-20" x2="0" y2="8" />
+            <line x1="0" y1="8" x2="34" y2="20" />
+          </g>
+          <!-- Layer 1 nodes -->
+          <circle cx="-34" cy="-20" r="3.6" fill="#7DD3FC" />
+          <circle cx="-34" cy="0" r="4.2" fill="#2DD4BF" stroke="#FFFFFF" stroke-width="1" />
+          <circle cx="-34" cy="20" r="3.6" fill="#7DD3FC" />
+          <!-- Layer 2 nodes -->
+          <circle cx="0" cy="-24" r="3.4" fill="#BAE6FD" />
+          <circle cx="0" cy="-8" r="4.5" fill="#2DD4BF" stroke="#FFFFFF" stroke-width="1.1" />
+          <circle cx="0" cy="8" r="4.2" fill="#38BDF8" stroke="#FFFFFF" stroke-width="0.9" />
+          <circle cx="0" cy="24" r="3.4" fill="#BAE6FD" />
+          <!-- Layer 3 nodes -->
+          <circle cx="34" cy="-20" r="3.6" fill="#7DD3FC" />
+          <circle cx="34" cy="0" r="4.3" fill="#2DD4BF" stroke="#FFFFFF" stroke-width="1" />
+          <circle cx="34" cy="20" r="3.8" fill="#38BDF8" stroke="#FFFFFF" stroke-width="0.9" />
+          <!-- Crisp 4-point AI Sparkle accent -->
+          <path d="M38 -31 Q38 -25 44 -25 Q38 -25 38 -19 Q38 -25 32 -25 Q38 -25 38 -31 Z" fill="#FDE68A" />
+        </g>
+
+        <text x="1129" y="375" text-anchor="middle" font-size="16" font-weight="800" fill="#FFFFFF">Local LLM</text>
+      </g>
+
+      <!-- ============================================================== -->
+      <!-- 4. BOTTOM: OFFLINE INDEXING PHASE (y=536..734)                 -->
+      <!--    (Drawn BEFORE vertical retrieval arrows so arrows sit on top!) -->
+      <!-- ============================================================== -->
+      <rect x="26" y="536" width="1168" height="198" rx="16" fill="#F5F9FC" stroke="#8EB2CC" stroke-width="1.6"
+        stroke-dasharray="6,5" />
+
+      <!-- Compact Offline Phase Pill -->
+      <rect x="46" y="524" width="124" height="24" rx="12" fill="#0B5582" />
+      <text x="108" y="540" text-anchor="middle" font-size="10.5" font-weight="800" letter-spacing="0.5"
+        fill="#FFFFFF">OFFLINE PHASE</text>
+
+      <!-- Offline Block 1: Code Repository (x=48..198, y=566..712) -->
+      <g class="card-hover">
+        <rect x="48" y="566" width="150" height="146" rx="12" fill="#FFFFFF" stroke="#4A729A" stroke-width="1.6" />
+        <!-- .py + .ipynb Document Stack Icon (both badges fully visible) -->
+        <g transform="translate(123, 616)">
+          <rect x="0" y="-34" width="42" height="44" rx="5" fill="#E6F0F5" stroke="#0B5582" stroke-width="1.6" />
+          <text x="22" y="-20" text-anchor="middle" font-size="8.2" font-weight="800" fill="#0B5582">.ipynb</text>
+          <rect x="-34" y="-18" width="38" height="44" rx="5" fill="#FFFFFF" stroke="#0B5582" stroke-width="1.8" />
+          <text x="-15" y="-4" text-anchor="middle" font-size="9" font-weight="800" fill="#0F766E">.py</text>
+          <line x1="-27" y1="5" x2="-5" y2="5" stroke="#7CA0A8" stroke-width="2.6" stroke-linecap="round" />
+          <line x1="-27" y1="13" x2="-2" y2="13" stroke="#7CA0A8" stroke-width="2.6" stroke-linecap="round" />
+          <line x1="-27" y1="21" x2="-10" y2="21" stroke="#7CA0A8" stroke-width="2.6" stroke-linecap="round" />
+        </g>
+        <text x="123" y="686" text-anchor="middle" font-size="13.5" font-weight="800" fill="#073957">Code
+          Repository</text>
+      </g>
+
+      <!-- Arrow: Code Repo -> AST & Notebook Indexing (y=639) -->
+      <line x1="199" y1="639" x2="233" y2="639" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+
+      <!-- Offline Block 2: AST & Notebook Indexing (x=239..417, y=566..712) -->
+      <g class="card-hover">
+        <rect x="239" y="566" width="178" height="146" rx="12" fill="#FFFFFF" stroke="#4A729A" stroke-width="1.6" />
+        <!-- Clean 2-branch visual: AST & Cell Parser -> (Entities & Edges) + (Chunks & Vectors) -->
+        <g transform="translate(328, 616)">
+          <rect x="-46" y="-34" width="92" height="20" rx="5" fill="#0B5582" />
+          <text x="0" y="-21" text-anchor="middle" font-size="8.8" font-weight="700" fill="#FFFFFF">AST &amp; Cell Parser</text>
+          <line x1="-18" y1="-14" x2="-40" y2="5" stroke="#0B5582" stroke-width="1.6" marker-end="url(#arrow-navy)" />
+          <line x1="18" y1="-14" x2="40" y2="5" stroke="#B4691E" stroke-width="1.6" marker-end="url(#arrow-amber)" />
+          <rect x="-76" y="8" width="70" height="28" rx="5" fill="#E9F2F8" stroke="#0B5582" stroke-width="1.2" />
+          <text x="-41" y="20" text-anchor="middle" font-size="8.4" font-weight="800" fill="#073957">Entities</text>
+          <text x="-41" y="31" text-anchor="middle" font-size="8.2" font-weight="700" fill="#0B5582">&amp; Edges</text>
+          <rect x="6" y="8" width="70" height="28" rx="5" fill="#F4ECDC" stroke="#B4691E" stroke-width="1.2" />
+          <text x="41" y="20" text-anchor="middle" font-size="8.4" font-weight="800" fill="#9A5312">Chunks</text>
+          <text x="41" y="31" text-anchor="middle" font-size="8.2" font-weight="700" fill="#B4691E">&amp; Vectors</text>
+        </g>
+        <text x="328" y="676" text-anchor="middle" font-size="13" font-weight="800" fill="#073957">AST-Guided</text>
+        <text x="328" y="694" text-anchor="middle" font-size="13" font-weight="800" fill="#073957">Indexing</text>
+      </g>
+
+      <!-- Arrow: AST Indexing -> Dual Store (y=639) -->
+      <line x1="418" y1="639" x2="452" y2="639" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+
+      <!-- Offline Block 3: Unified Dual Store (x=458..1168, y=559..716) -->
+      <g filter="url(#soft-shadow)">
+        <rect x="458" y="559" width="710" height="157" rx="16" fill="#FFFFFF" stroke="#0B5582" stroke-width="2" />
+
+        <!-- Left Half: Organic Connected Typed Code Knowledge Graph (x=458..824) -->
+        <g transform="translate(476, 567)">
+          <!-- Subtle organic backdrop plate -->
+          <rect x="0" y="0" width="334" height="114" rx="11" fill="#F8FBFE" stroke="#E2ECF5" stroke-width="1" />
+
+          <!-- Directed typed edges (1 connected graph, 0 crossings, all solid RESOLVED) -->
+          <!-- Mod1 (76,42) --IMPORTS--> Mod2 (186,24) -->
+          <line x1="94.7" y1="38.9" x2="166.3" y2="27.2" stroke="#0B5582" stroke-width="2"
+            marker-end="url(#arrow-navy)" />
+          <text x="128" y="21" text-anchor="middle" font-size="8.6" font-weight="800" fill="#0B5582">IMPORTS</text>
+
+          <!-- Mod2 (186,24) --CONTAINS--> Fn (298,40) -->
+          <line x1="203.8" y1="26.5" x2="277.3" y2="37.0" stroke="#64748B" stroke-width="1.9"
+            marker-end="url(#arrow-slate)" />
+          <text x="245" y="21" text-anchor="middle" font-size="8.4" font-weight="800" fill="#475569">CONTAINS</text>
+
+          <!-- Mod1 (76,42) --CONTAINS--> Cls1 (46,90) -->
+          <line x1="65.9" y1="58.1" x2="56.4" y2="73.4" stroke="#64748B" stroke-width="1.9"
+            marker-end="url(#arrow-slate)" />
+          <text x="30" y="65" text-anchor="middle" font-size="8.2" font-weight="800" fill="#475569">CONTAINS</text>
+
+          <!-- Cls1 (46,90) --INHERITS--> Cls2 (166,90) -->
+          <line x1="64" y1="90" x2="146" y2="90" stroke="#B4691E" stroke-width="2" marker-end="url(#arrow-amber)" />
+          <text x="106" y="81" text-anchor="middle" font-size="8.6" font-weight="800" fill="#B4691E">INHERITS</text>
+
+          <!-- Cell (260,90) --CALLS--> Fn (298,40) -->
+          <line x1="270.9" y1="75.7" x2="285.4" y2="56.6" stroke="#0F766E" stroke-width="2"
+            marker-end="url(#arrow-teal)" />
+          <text x="272" y="67" text-anchor="end" font-size="8.6" font-weight="800" fill="#0F766E">CALLS</text>
+
+          <!-- Nodes with soft halo rings + crisp white borders -->
+          <!-- Mod1 -->
+          <circle cx="76" cy="42" r="20" fill="#0B5582" opacity="0.14" />
+          <circle cx="76" cy="42" r="15.5" fill="#0B5582" stroke="#FFFFFF" stroke-width="1.8" />
+          <text x="76" y="45.5" text-anchor="middle" font-size="8.8" font-weight="700" fill="#FFFFFF">Mod₁</text>
+
+          <!-- Mod2 -->
+          <circle cx="186" cy="24" r="19" fill="#0B5582" opacity="0.14" />
+          <circle cx="186" cy="24" r="14.5" fill="#0B5582" stroke="#FFFFFF" stroke-width="1.8" />
+          <text x="186" y="27.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#FFFFFF">Mod₂</text>
+
+          <!-- Fn -->
+          <circle cx="298" cy="40" r="20" fill="#0F766E" opacity="0.15" />
+          <circle cx="298" cy="40" r="15.5" fill="#0F766E" stroke="#FFFFFF" stroke-width="1.8" />
+          <text x="298" y="43.5" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">Fn</text>
+
+          <!-- Cls1 -->
+          <circle cx="46" cy="90" r="19" fill="#B4691E" opacity="0.15" />
+          <circle cx="46" cy="90" r="14.5" fill="#B4691E" stroke="#FFFFFF" stroke-width="1.8" />
+          <text x="46" y="93.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#FFFFFF">Cls₁</text>
+
+          <!-- Cls2 -->
+          <circle cx="166" cy="90" r="19" fill="#B4691E" opacity="0.15" />
+          <circle cx="166" cy="90" r="14.5" fill="#B4691E" stroke="#FFFFFF" stroke-width="1.8" />
+          <text x="166" y="93.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#FFFFFF">Cls₂</text>
+
+          <!-- Cell -->
+          <circle cx="260" cy="90" r="19" fill="#0284C7" opacity="0.15" />
+          <circle cx="260" cy="90" r="14.5" fill="#0284C7" stroke="#FFFFFF" stroke-width="1.8" />
+          <text x="260" y="93.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#FFFFFF">Cell</text>
+        </g>
+        <text x="640" y="698" text-anchor="middle" font-size="13.5" font-weight="800" fill="#073957">Code Knowledge
+          Graph</text>
+
+        <!-- Vertical dashed divider -->
+        <line x1="824" y1="576" x2="824" y2="700" stroke="#CBD5E1" stroke-width="1.6" stroke-dasharray="5,5" />
+
+        <!-- Right Half: Intuitive 1-to-1 Code Chunk <-> Dense Vector Index Visual (x=824..1168) -->
+        <g transform="translate(840, 574)">
+          <!-- Column mini-headers -->
+          <text x="58" y="13" text-anchor="middle" font-size="8.8" font-weight="800" fill="#475569">SQLite Chunks</text>
+          <text x="228" y="13" text-anchor="middle" font-size="8.8" font-weight="800" fill="#0B5582">ChromaDB
+            Vectors</text>
+
+          <!-- Row 1: eval.py:L72-217 == [0.82, -0.14, 0.51, …] + dim heatmap -->
+          <rect x="0" y="21" width="114" height="22" rx="5" fill="#F8FAFC" stroke="#4A729A" stroke-width="1.2" />
+          <text x="57" y="35" text-anchor="middle" font-size="8.5" font-family="Consolas, monospace" font-weight="700"
+            fill="#073957">eval.py:L72-217</text>
+          <line x1="118" y1="32" x2="140" y2="32" stroke="#64748B" stroke-width="1.5" stroke-dasharray="2.5,2" />
+          <circle cx="118" cy="32" r="2.4" fill="#0B5582" />
+          <circle cx="140" cy="32" r="2.4" fill="#0B5582" />
+          <rect x="144" y="21" width="168" height="22" rx="5" fill="#EFF6FB" stroke="#0B5582" stroke-width="1.2" />
+          <text x="201" y="35" text-anchor="middle" font-size="8.2" font-family="Consolas, monospace" font-weight="700"
+            fill="#073957">[0.82, -0.14, 0.51, …]</text>
+          <g transform="translate(263, 26)">
+            <rect x="0" y="0" width="8" height="12" rx="1.5" fill="#0B5582" />
+            <rect x="10" y="0" width="8" height="12" rx="1.5" fill="#93C5FD" />
+            <rect x="20" y="0" width="8" height="12" rx="1.5" fill="#0F766E" />
+            <rect x="30" y="0" width="8" height="12" rx="1.5" fill="#38BDF8" />
+          </g>
+
+          <!-- Row 2: pca.ipynb#cell4 == [-0.31, 0.74, 0.19, …] + dim heatmap -->
+          <rect x="0" y="49" width="114" height="22" rx="5" fill="#F8FAFC" stroke="#4A729A" stroke-width="1.2" />
+          <text x="57" y="63" text-anchor="middle" font-size="8.5" font-family="Consolas, monospace" font-weight="700"
+            fill="#073957">pca.ipynb#cell4</text>
+          <line x1="118" y1="60" x2="140" y2="60" stroke="#64748B" stroke-width="1.5" stroke-dasharray="2.5,2" />
+          <circle cx="118" cy="60" r="2.4" fill="#0F766E" />
+          <circle cx="140" cy="60" r="2.4" fill="#0F766E" />
+          <rect x="144" y="49" width="168" height="22" rx="5" fill="#EDF9F6" stroke="#0F766E" stroke-width="1.2" />
+          <text x="201" y="63" text-anchor="middle" font-size="8.2" font-family="Consolas, monospace" font-weight="700"
+            fill="#065F46">[-0.31, 0.74, 0.19, …]</text>
+          <g transform="translate(263, 54)">
+            <rect x="0" y="0" width="8" height="12" rx="1.5" fill="#BAE6FD" />
+            <rect x="10" y="0" width="8" height="12" rx="1.5" fill="#0F766E" />
+            <rect x="20" y="0" width="8" height="12" rx="1.5" fill="#5EEAD4" />
+            <rect x="30" y="0" width="8" height="12" rx="1.5" fill="#0B5582" />
+          </g>
+
+          <!-- Row 3: model.py:L225 == [0.45, 0.62, -0.28, …] + dim heatmap -->
+          <rect x="0" y="77" width="114" height="22" rx="5" fill="#F8FAFC" stroke="#4A729A" stroke-width="1.2" />
+          <text x="57" y="91" text-anchor="middle" font-size="8.5" font-family="Consolas, monospace" font-weight="700"
+            fill="#073957">model.py:L225..</text>
+          <line x1="118" y1="88" x2="140" y2="88" stroke="#64748B" stroke-width="1.5" stroke-dasharray="2.5,2" />
+          <circle cx="118" cy="88" r="2.4" fill="#0B5582" />
+          <circle cx="140" cy="88" r="2.4" fill="#0B5582" />
+          <rect x="144" y="77" width="168" height="22" rx="5" fill="#EFF6FB" stroke="#0B5582" stroke-width="1.2" />
+          <text x="201" y="91" text-anchor="middle" font-size="8.2" font-family="Consolas, monospace" font-weight="700"
+            fill="#073957">[0.45, 0.62, -0.28, …]</text>
+          <g transform="translate(263, 82)">
+            <rect x="0" y="0" width="8" height="12" rx="1.5" fill="#38BDF8" />
+            <rect x="10" y="0" width="8" height="12" rx="1.5" fill="#0B5582" />
+            <rect x="20" y="0" width="8" height="12" rx="1.5" fill="#CBD5E1" />
+            <rect x="30" y="0" width="8" height="12" rx="1.5" fill="#0F766E" />
+          </g>
+        </g>
+        <text x="996" y="698" text-anchor="middle" font-size="13.5" font-weight="800" fill="#073957">Vector &amp; Chunk
+          Index</text>
+      </g>
+
+      <!-- ============================================================== -->
+      <!-- 5. EXACT VERTICAL ARROWS ON TOP: ONLINE ENGINE <-> DUAL STORE  -->
+      <!-- ============================================================== -->
+      <!-- Left down arrow: Engine -> Dual Store (x=540, clean arrowhead at Dual Store top y=559) -->
+      <line x1="540" y1="429" x2="540" y2="553" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+      <rect x="444" y="464" width="192" height="44" rx="5" fill="#F4ECDC" stroke="#1E628C" stroke-width="1.5" />
+      <text x="540" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#073957">Relation-Aware</text>
+      <text x="540" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#073957">Retrieval</text>
+
+      <!-- Right up arrow: Dual Store -> Engine (x=760, clean arrowhead at Engine bottom y=428) -->
+      <line x1="760" y1="559" x2="760" y2="435" stroke="#0B5582" stroke-width="2" marker-end="url(#arrow-navy)" />
+      <rect x="668" y="464" width="184" height="44" rx="5" fill="#F4ECDC" stroke="#1E628C" stroke-width="1.5" />
+      <text x="760" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#073957">Ranked Code</text>
+      <text x="760" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#073957">Evidence</text>
+    </svg>
+  </div>
+
+  <script>
+    function downloadSVG() {
+      const svg = document.getElementById("pipeline");
+      const source = new XMLSerializer().serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fig1_pipeline.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+
+</html>

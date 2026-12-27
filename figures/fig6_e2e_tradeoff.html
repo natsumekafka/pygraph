@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figure 6 — End-to-End Latency &amp; Graph Efficiency</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .toolbar {
+      width: 100%;
+      max-width: 1240px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toolbar span { font-size: 13px; color: #475569; }
+    .toolbar strong { color: #073957; }
+    .actions { display: flex; gap: 8px; }
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: #0b5582; color: #0b5582; background: #e9f2f8; }
+    .btn-primary { background: #0b5582; border-color: #0b5582; color: #ffffff; }
+    .btn-primary:hover { background: #073957; color: #ffffff; }
+    .stage-wrap {
+      width: 100%;
+      max-width: 1240px;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid #dbe3ec;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      padding: 16px;
+    }
+    svg.fig-svg { width: 100%; height: auto; display: block; }
+    .bar-hover { transition: opacity 0.14s ease; }
+    .bar-hover:hover { opacity: 0.84; }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .toolbar { display: none; }
+      .stage-wrap { box-shadow: none; border: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span><strong>Figure 6 — End-to-End Latency &amp; Graph Efficiency</strong> — Held-Out Test Split (n = 160, local qwen2.5-coder:3b on RTX 3050 Ti 4 GB)</span>
+    <div class="actions">
+      <button class="btn" onclick="downloadSVG()">Download SVG</button>
+      <button class="btn btn-primary" onclick="window.print()">Print / Export PDF</button>
+    </div>
+  </div>
+  <div class="stage-wrap">
+    <svg id="fig5" class="fig-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 488">
+<defs><linearGradient id="f5-p1-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0D6296" /><stop offset="100%" stop-color="#073E61" /></linearGradient><linearGradient id="f5-p1-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0D6296" /><stop offset="100%" stop-color="#073E61" /></linearGradient><linearGradient id="pareto-glow" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DBEAFE" stop-opacity="0.72" /><stop offset="58%" stop-color="#FFFFFF" stop-opacity="0.0" /></linearGradient></defs>
+<rect width="1240" height="488" fill="#FFFFFF" />
+<line x1="624" y1="54" x2="624" y2="426" stroke="#E2E8F0" stroke-width="1.2" />
+<text x="68" y="28" font-size="13.5" font-weight="800" fill="#073957">(a) Accuracy vs. End-to-End Latency</text>
+<rect x="68" y="40" width="528" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+<rect x="78.0" y="48.5" width="11" height="11" rx="2.5" fill="#94A3B8" stroke="#475569" stroke-width="1.1" />
+<text x="93.0" y="57.8" font-size="9.4" font-weight="600" fill="#334155">B1 Dense RAG</text>
+<rect x="174.3" y="48.5" width="11" height="11" rx="2.5" fill="#7DD3C8" stroke="#0F766E" stroke-width="1.1" />
+<text x="189.3" y="57.8" font-size="9.4" font-weight="600" fill="#334155">B2 Hybrid BM25</text>
+<rect x="281.9" y="48.5" width="11" height="11" rx="2.5" fill="#93C5FD" stroke="#2563EB" stroke-width="1.1" />
+<text x="296.9" y="57.8" font-size="9.4" font-weight="600" fill="#334155">B3 Ego-Graph</text>
+<rect x="378.2" y="48.5" width="11" height="11" rx="2.5" fill="#F5C982" stroke="#C2842C" stroke-width="1.1" />
+<text x="393.2" y="57.8" font-size="9.4" font-weight="600" fill="#334155">B4 HippoRAG-PPR</text>
+<rect x="491.5" y="48.5" width="11" height="11" rx="2.5" fill="#0B5582" stroke="#073957" stroke-width="1.1" />
+<text x="506.5" y="57.8" font-size="9.4" font-weight="800" fill="#073957">P1 PyGraph</text>
+<rect x="68" y="82" width="528" height="302" fill="url(#pareto-glow)" />
+<text x="80" y="101" font-size="10.2" font-weight="800" fill="#0B5582">↖ Faster &amp; More Accurate</text>
+<line x1="124.2" y1="82" x2="124.2" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="124.2" y="402" text-anchor="middle" font-size="10.5" fill="#475569">7.5s</text>
+<line x1="236.5" y1="82" x2="236.5" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="236.5" y="402" text-anchor="middle" font-size="10.5" fill="#475569">8.5s</text>
+<line x1="348.9" y1="82" x2="348.9" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="348.9" y="402" text-anchor="middle" font-size="10.5" fill="#475569">9.5s</text>
+<line x1="461.2" y1="82" x2="461.2" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="461.2" y="402" text-anchor="middle" font-size="10.5" fill="#475569">10.5s</text>
+<line x1="573.5" y1="82" x2="573.5" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="573.5" y="402" text-anchor="middle" font-size="10.5" fill="#475569">11.5s</text>
+<line x1="68" y1="337.5" x2="596" y2="337.5" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="59" y="341.5" text-anchor="end" font-size="10.5" fill="#475569">0.70</text>
+<line x1="68" y1="279.5" x2="596" y2="279.5" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="59" y="283.5" text-anchor="end" font-size="10.5" fill="#475569">0.75</text>
+<line x1="68" y1="221.4" x2="596" y2="221.4" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="59" y="225.4" text-anchor="end" font-size="10.5" fill="#475569">0.80</text>
+<line x1="68" y1="163.3" x2="596" y2="163.3" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="59" y="167.3" text-anchor="end" font-size="10.5" fill="#475569">0.85</text>
+<line x1="68" y1="105.2" x2="596" y2="105.2" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="59" y="109.2" text-anchor="end" font-size="10.5" fill="#475569">0.90</text>
+<line x1="68" y1="82" x2="68" y2="384" stroke="#94A3B8" stroke-width="1.2" />
+<line x1="68" y1="384" x2="596" y2="384" stroke="#94A3B8" stroke-width="1.2" />
+<text x="332.0" y="422" text-anchor="middle" font-size="11.4" font-weight="800" fill="#0F172A">Mean End-to-End Latency (s / question)</text>
+<text x="20" y="233.0" text-anchor="middle" font-size="11.4" font-weight="800" fill="#0F172A" transform="rotate(-90 20 233.0)">Answer Symbol Recall</text>
+<g class="bar-hover"><title>B1 Dense RAG: E2E=9.56s, AnsSymRec=0.752, AbstF1=0.812</title><circle cx="355.6" cy="277.3" r="11.5" fill="#94A3B8" stroke="#475569" stroke-width="1.5" /></g>
+<text x="355.6" y="281.1" text-anchor="middle" font-size="9.4" font-weight="800" fill="#0F172A">B1</text>
+<g class="bar-hover"><title>B2 Hybrid BM25: E2E=8.56s, AnsSymRec=0.743, AbstF1=0.849</title><circle cx="243.0" cy="287.8" r="11.5" fill="#7DD3C8" stroke="#0F766E" stroke-width="1.5" /></g>
+<text x="243.0" y="291.6" text-anchor="middle" font-size="9.4" font-weight="800" fill="#0F172A">B2</text>
+<g class="bar-hover"><title>B3 Ego-Graph: E2E=10.79s, AnsSymRec=0.797, AbstF1=0.849</title><circle cx="493.4" cy="224.8" r="11.5" fill="#93C5FD" stroke="#2563EB" stroke-width="1.5" /></g>
+<text x="493.4" y="228.6" text-anchor="middle" font-size="9.4" font-weight="800" fill="#0F172A">B3</text>
+<g class="bar-hover"><title>B4 HippoRAG-PPR: E2E=10.78s, AnsSymRec=0.705, AbstF1=0.743</title><circle cx="492.9" cy="331.6" r="11.5" fill="#F5C982" stroke="#C2842C" stroke-width="1.5" /></g>
+<text x="492.9" y="335.4" text-anchor="middle" font-size="9.4" font-weight="800" fill="#0F172A">B4</text>
+<circle cx="147.9" cy="146.5" r="23" fill="#0B5582" opacity="0.14" />
+<g class="bar-hover"><title>P1 PyGraph: E2E=7.71s, AnsSymRec=0.865, AbstF1=0.938</title><circle cx="147.9" cy="146.5" r="15.0" fill="url(#f5-p1-v)" stroke="#073957" stroke-width="2.2" /></g>
+<text x="147.9" y="150.3" text-anchor="middle" font-size="10.6" font-weight="800" fill="#FFFFFF">P1</text>
+<text x="650" y="28" font-size="13.5" font-weight="800" fill="#073957">(b) Graph Traversal Overhead</text>
+<rect x="650" y="40" width="550" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+<rect x="672.0" y="48" width="12" height="12" rx="2.5" fill="#93C5FD" stroke="#2563EB" stroke-width="1.1" />
+<text x="690.0" y="58" font-size="10.2" font-weight="600" fill="#334155">B3 Ego-Graph</text>
+<rect x="792.8" y="48" width="12" height="12" rx="2.5" fill="#F5C982" stroke="#C2842C" stroke-width="1.1" />
+<text x="810.8" y="58" font-size="10.2" font-weight="600" fill="#334155">B4 HippoRAG-PPR</text>
+<rect x="932.8" y="48" width="12" height="12" rx="2.5" fill="#0B5582" stroke="#073957" stroke-width="1.1" />
+<text x="950.8" y="58" font-size="10.2" font-weight="800" fill="#073957">P1 PyGraph</text>
+<text x="1186" y="58" text-anchor="end" font-size="9.6" font-weight="600" fill="#64748B">(B1, B2: non-graph)</text>
+<text x="650" y="96.0" font-size="11.2" font-weight="800" fill="#0F172A">Nodes Visited / Question</text>
+<line x1="784.0" y1="104.0" x2="784.0" y2="212.0" stroke="#94A3B8" stroke-width="1" />
+<text x="784.0" y="228.0" text-anchor="middle" font-size="10.0" fill="#475569">0</text>
+<line x1="902.9" y1="104.0" x2="902.9" y2="212.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="902.9" y="228.0" text-anchor="middle" font-size="10.0" fill="#475569">10</text>
+<line x1="1021.7" y1="104.0" x2="1021.7" y2="212.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="1021.7" y="228.0" text-anchor="middle" font-size="10.0" fill="#475569">20</text>
+<line x1="1140.6" y1="104.0" x2="1140.6" y2="212.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="1140.6" y="228.0" text-anchor="middle" font-size="10.0" fill="#475569">30</text>
+<text x="654" y="126.0" text-anchor="start" font-size="11.0" font-weight="700" fill="#1E293B">B3 Ego-Graph</text>
+<g class="bar-hover"><title>B3 Ego-Graph · Nodes Visited / Question: 28.5</title><rect x="784" y="109.5" width="339.3" height="25.0" rx="4.5" fill="#93C5FD" stroke="#2563EB" stroke-width="1.2" /></g>
+<text x="1114.3" y="126.0" text-anchor="end" font-size="10.8" font-weight="800" fill="#0F172A">28.5</text>
+<text x="654" y="162.0" text-anchor="start" font-size="11.0" font-weight="700" fill="#1E293B">B4 HippoRAG-PPR</text>
+<g class="bar-hover"><title>B4 HippoRAG-PPR · Nodes Visited / Question: 29.7</title><rect x="784" y="145.5" width="353.3" height="25.0" rx="4.5" fill="#F5C982" stroke="#C2842C" stroke-width="1.2" /></g>
+<text x="1128.3" y="162.0" text-anchor="end" font-size="10.8" font-weight="800" fill="#0F172A">29.7</text>
+<text x="654" y="198.0" text-anchor="start" font-size="11.0" font-weight="800" fill="#073957">P1 PyGraph</text>
+<g class="bar-hover"><title>P1 PyGraph · Nodes Visited / Question: 9.1</title><rect x="784" y="181.5" width="108.2" height="25.0" rx="4.5" fill="url(#f5-p1-h)" stroke="#073957" stroke-width="1.2" /></g>
+<text x="900.2" y="198.0" text-anchor="start" font-size="11.0" font-weight="800" fill="#073957">9.1</text>
+<rect x="934.2" y="183.5" width="112.0" height="21" rx="10.5" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1" />
+<text x="990.2" y="197.5" text-anchor="middle" font-size="9.6" font-weight="800" fill="#0B5582">3.2× fewer nodes</text>
+<text x="650" y="268.0" font-size="11.2" font-weight="800" fill="#0F172A">Edges Traversed / Question</text>
+<line x1="784.0" y1="276.0" x2="784.0" y2="384.0" stroke="#94A3B8" stroke-width="1" />
+<text x="784.0" y="400.0" text-anchor="middle" font-size="10.0" fill="#475569">0</text>
+<line x1="880.0" y1="276.0" x2="880.0" y2="384.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="880.0" y="400.0" text-anchor="middle" font-size="10.0" fill="#475569">30</text>
+<line x1="976.0" y1="276.0" x2="976.0" y2="384.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="976.0" y="400.0" text-anchor="middle" font-size="10.0" fill="#475569">60</text>
+<line x1="1072.0" y1="276.0" x2="1072.0" y2="384.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="1072.0" y="400.0" text-anchor="middle" font-size="10.0" fill="#475569">90</text>
+<line x1="1168.0" y1="276.0" x2="1168.0" y2="384.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="1168.0" y="400.0" text-anchor="middle" font-size="10.0" fill="#475569">120</text>
+<text x="654" y="298.0" text-anchor="start" font-size="11.0" font-weight="700" fill="#1E293B">B3 Ego-Graph</text>
+<g class="bar-hover"><title>B3 Ego-Graph · Edges Traversed / Question: 116.5</title><rect x="784" y="281.5" width="373.0" height="25.0" rx="4.5" fill="#93C5FD" stroke="#2563EB" stroke-width="1.2" /></g>
+<text x="1148.0" y="298.0" text-anchor="end" font-size="10.8" font-weight="800" fill="#0F172A">116.5</text>
+<text x="654" y="334.0" text-anchor="start" font-size="11.0" font-weight="700" fill="#1E293B">B4 HippoRAG-PPR</text>
+<g class="bar-hover"><title>B4 HippoRAG-PPR · Edges Traversed / Question: 50.4</title><rect x="784" y="317.5" width="161.2" height="25.0" rx="4.5" fill="#F5C982" stroke="#C2842C" stroke-width="1.2" /></g>
+<text x="936.2" y="334.0" text-anchor="end" font-size="10.8" font-weight="800" fill="#0F172A">50.4</text>
+<text x="654" y="370.0" text-anchor="start" font-size="11.0" font-weight="800" fill="#073957">P1 PyGraph</text>
+<g class="bar-hover"><title>P1 PyGraph · Edges Traversed / Question: 11.1</title><rect x="784" y="353.5" width="35.4" height="25.0" rx="4.5" fill="url(#f5-p1-h)" stroke="#073957" stroke-width="1.2" /></g>
+<text x="827.4" y="370.0" text-anchor="start" font-size="11.0" font-weight="800" fill="#073957">11.1</text>
+<rect x="861.4" y="355.5" width="142.0" height="21" rx="10.5" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1" />
+<text x="932.4" y="369.5" text-anchor="middle" font-size="9.6" font-weight="800" fill="#0B5582">4.5–10.5× fewer edges</text>
+<rect x="215" y="446" width="810" height="30" rx="15" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+<text x="620" y="465" text-anchor="middle" font-size="10.8" font-weight="700" fill="#073957"><tspan font-weight="800" fill="#0B5582">LOCAL SETUP:</tspan>  RTX 3050 Ti (4 GB) · qwen2.5-coder:3b · qwen3-embedding:0.6b · 160 test questions</text>
+</svg>
+  </div>
+  <script>
+    function downloadSVG() {
+      const svg = document.getElementById("fig5");
+      const source = new XMLSerializer().serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fig6_e2e_tradeoff.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

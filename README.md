@@ -1,8 +1,13 @@
 # PyGraph: Intent-Conditioned, Relation-Aware Code GraphRAG for AI Research Repositories
 
-**PyGraph** is a local, zero-cloud Code Knowledge Graph Retrieval-Augmented Generation (**GraphRAG**) framework for Python AI research repositories (`.py` + `.ipynb`). It combines static AST/notebook code graph construction, graph-aware entity linking, and intent-conditioned typed BFS with target-hop affinity and weighted Reciprocal Rank Fusion (RRF) to answer structural, multi-hop, semantic, and notebook-grounded repository questions with verifiable line/cell citations and fair abstention gating.
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Local GPU](https://img.shields.io/badge/Hardware-Local%204%20GB%20VRAM%20(Ollama)-0B5582)
+![Benchmark](https://img.shields.io/badge/PyGraph--Bench--v1-240%20Verified%20Qs-0F766E)
+![Tests](https://img.shields.io/badge/Tests-133%20Passed%20%7C%200%20Mypy%2FRuff%20Errors-16A34A)
 
-All experiments run completely locally on consumer hardware (**NVIDIA RTX 3050 4 GB VRAM**) using Ollama (`qwen3-embedding:0.6b` 1024-d embeddings + `qwen2.5-coder:3b` Q4_K_M generation).
+**PyGraph** is a 100% local, zero-cloud Code Knowledge Graph Retrieval-Augmented Generation (**Code GraphRAG**) framework for Python AI research repositories (`.py` + `.ipynb`). It combines static AST/notebook code graph construction, graph-aware symbol linking, and intent-conditioned typed BFS with target-hop affinity and weighted Reciprocal Rank Fusion (RRF) to answer structural, multi-hop, semantic, and notebook-grounded repository questions with verifiable line/cell citations and fair abstention gating.
+
+All indexing, retrieval, end-to-end generation, and interactive 2D/3D visualization run completely locally on consumer hardware (**NVIDIA RTX 3050 Ti 4 GB VRAM**) via Ollama (`qwen3-embedding:0.6b` 1024-d embeddings + `qwen2.5-coder:3b` Q4_K_M generation) — keeping proprietary or unpublished research code strictly private.
 
 ---
 
@@ -27,6 +32,9 @@ All experiments run completely locally on consumer hardware (**NVIDIA RTX 3050 4
      - **`B4` (`b4_hipporag_ppr.py`)**: HippoRAG-adapted Personalized PageRank (Gutiérrez et al., NeurIPS 2024: damping $d=0.5$, Node Specificity $s_i = 1/|P_i|$, direct stationary PPR passage scoring).
      - **`P1` (`p1_relation_aware.py`)**: Proposed Relation-Aware GraphRAG.
      - **Ablations**: `P1_no_vector`, `P1_no_symbol_seed`, `P1_no_relation`, `P1_no_direction`.
+
+4. **Interactive Local 2D/3D Code Knowledge Graph & Streaming Q&A App (`pygraph web`)**
+   - Zero-build `FastAPI` local web studio featuring switchable **2D force-directed** and rotatable **3D Fibonacci Sphere (WebGL)** graph views, entity/relation filters, File Explorer (`Ctrl+B`), Command Palette (`Ctrl+K`), `+ Index Repo` (GitHub URL indexing), real-time LLM token streaming (SSE), live **Query Subgraph** highlighting (`Seed`, `Evidence`, `Traversed`), `Fast Trace` retrieval-only mode, and click-to-inspect `file:line` / `notebook#cell` source code verification.
 
 ---
 
@@ -78,13 +86,13 @@ All hyperparameters (`max_graph_weight = 0.90`, `hop_decay = 0.45`) and abstenti
 
 ### 3. Ablation Study (`n = 144` answerable; every ablated component `p < 0.001`)
 
-| Variant | Recall@5 | Recall@10 | MRR | nDCG@5 | $\Delta$ Recall@5 vs `P1` |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **`P1` (Full)** | **`0.810`** | **`0.865`** | **`0.842`** | **`0.787`** | — |
-| `P1_no_direction` (remove edge direction) | `0.719` | `0.816` | `0.739` | `0.670` | `-0.091` (`p < 0.001`) |
-| `P1_no_relation` (remove relation typing) | `0.685` | `0.814` | `0.701` | `0.635` | `-0.125` (`p < 0.001`) |
-| `P1_no_vector` (graph-only, no vector seeds) | `0.655` | `0.705` | `0.683` | `0.633` | `-0.155` (`p < 0.001`) |
-| `P1_no_symbol_seed` (no KG entity linking) | `0.548` | `0.712` | `0.586` | `0.497` | `-0.262` (`p < 0.001`) |
+| Variant | Recall@5 (`95% CI`) | Recall@10 | MRR | nDCG@5 | $\Delta$ Recall@5 vs `P1` | Nodes / Edges |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`P1` (Full)** | **`0.810`** `[0.757, 0.862]` | **`0.865`** | **`0.842`** | **`0.787`** | — | **`9.1 / 11.1`** |
+| `P1_no_direction` (`− Edge Direction`) | `0.719` `[0.659, 0.777]` | `0.816` | `0.739` | `0.670` | `-0.091` (`p < 0.001`) | `11.6 / 23.5` |
+| `P1_no_relation` (`− Relation Typing`) | `0.685` `[0.622, 0.746]` | `0.814` | `0.701` | `0.635` | `-0.125` (`p < 0.001`) | `11.4 / 16.7` |
+| `P1_no_vector` (`− Vector Seeds`) | `0.655` `[0.582, 0.725]` | `0.705` | `0.683` | `0.633` | `-0.155` (`p < 0.001`) | `5.2 / 10.3` |
+| `P1_no_symbol_seed` (`− KG Symbol Link`) | `0.548` `[0.486, 0.613]` | `0.712` | `0.586` | `0.497` | `-0.262` (`p < 0.001`) | `15.1 / 25.8` |
 
 ### 4. End-to-End Generation, Grounding & Abstention (`qwen2.5-coder:3b`, `n = 160`)
 
@@ -105,7 +113,7 @@ All hyperparameters (`max_graph_weight = 0.90`, `hop_decay = 0.45`) and abstenti
 ```text
 pygraph/
 ├── src/pygraph/
-│   ├── cli.py                        # Click CLI: index, search, ask, visualize, eval
+│   ├── cli.py                        # Click CLI: index, search, ask, visualize, eval, web
 │   ├── config.py                     # Pydantic settings (.env)
 │   ├── models.py                     # Entity, Relation, CodeChunk, ResolutionStatus
 │   ├── parsers/                      # Python AST parser + Jupyter Notebook parser
@@ -118,9 +126,10 @@ pygraph/
 │   │   ├── b4_hipporag_ppr.py        # B4: HippoRAG-adapted PPR (d=0.5, Node Specificity)
 │   │   ├── p1_relation_aware.py      # P1: Relation-Aware GraphRAG (Proposed)
 │   │   └── query_intent.py           # QueryIntentClassifier & Graph-Aware Symbol Linking
-│   ├── generation/                   # Standardized prompt, Ollama LLM client, Citation & Abstention gate
+│   ├── generation/                   # Standardized prompt, Ollama LLM client (sync + streaming), Citation & Abstention gate
 │   ├── evaluation/                   # Retrieval/Grounding metrics, Bootstrap/Permutation tests, Runner
-│   └── visualization/                # Interactive PyVis HTML graph export
+│   ├── visualization/                # Interactive PyVis HTML graph export
+│   └── web/                          # Local FastAPI server + 2D/3D WebGL Graph & Streaming Q&A UI
 ├── experiments/
 │   ├── configs/baseline_experiment.yaml
 │   ├── datasets/                     # 4 per-repo benchmarks + unified pygraph_benchmark_v1.json (240 Qs)
@@ -134,8 +143,23 @@ pygraph/
 │   ├── dev_calibration.py            # Dev-only 4x4 hyperparameter & abstention sweep
 │   ├── analyze_test_results.py       # Per-repo & notebook-subset retrieval analyzer
 │   └── analyze_test_generation.py    # Generation report merger, answer metrics & error analysis
-└── tests/                            # 126 unit & integration tests (pytest)
+├── figures/                          # Publication-ready self-contained SVG/HTML figures + generator script
+└── tests/                            # 133 unit & integration tests (pytest)
 ```
+
+---
+
+## Publication Figures (`figures/`)
+
+All paper/presentation figures are stored as crisp, self-contained HTML/SVG artifacts reproducible directly from `experiments/results/`:
+
+- [`figures/fig1_pipeline.html`](figures/fig1_pipeline.html) — Two-phase Offline & Online PyGraph architecture.
+- [`figures/fig2_overall_summary.html`](figures/fig2_overall_summary.html) — Multi-metric overall comparison matrix (`n = 144`).
+- [`figures/fig3_query_types.html`](figures/fig3_query_types.html) — Diagnostic `Recall@5` heatmap across 9 answerable query types.
+- [`figures/fig4_repos_and_ablation.html`](figures/fig4_repos_and_ablation.html) — Per-repository consistency (`n = 36` each) & Ablation Study with 95% Bootstrap CIs.
+- [`figures/fig5_dev_calibration.html`](figures/fig5_dev_calibration.html) — Dev-split $4 \times 4$ hyperparameter grid & abstention threshold calibration (`n = 80`).
+- [`figures/fig6_e2e_tradeoff.html`](figures/fig6_e2e_tradeoff.html) — End-to-end Accuracy vs. Latency Pareto frontier & graph traversal overhead (`n = 160`).
+- [`figures/build_html_figures.py`](figures/build_html_figures.py) — Script to regenerate figures directly from JSON experiment artifacts.
 
 ---
 
@@ -161,7 +185,13 @@ cp .env.example .env
 
 ## Usage & Reproducibility
 
-### Index a Repository & Query Interactively
+### Launch the Interactive Local 2D/3D Web Studio
+```bash
+# Start local FastAPI server at http://127.0.0.1:8000
+uv run pygraph web
+```
+
+### Index a Repository & Query via CLI
 ```bash
 # Index a Python/.ipynb repository (excludes unit tests uniformly)
 uv run pygraph index --repo-path repos/dinov3 --repo-name dinov3
@@ -172,7 +202,7 @@ uv run pygraph search --repo dinov3 --strategy P1 "Which methods call SSLMetaArc
 # Ask an end-to-end grounded question with verified citations
 uv run pygraph ask --repo dinov3 --strategy P1 "What internal layer modules does dinov3/models/vision_transformer.py import?"
 
-# Export interactive knowledge graph visualization
+# Export standalone interactive PyVis HTML graph
 uv run pygraph visualize --repo dinov3 --output visualize/graph_dinov3.html
 ```
 
@@ -211,7 +241,22 @@ uv run python experiments/analyze_test_generation.py
 ## Testing & Code Quality
 
 ```bash
-uv run pytest -q             # 126 passed
+uv run pytest -q             # 133 passed
 uv run ruff check src tests  # 0 errors
-uv run mypy src              # 0 errors across 33 source files
+uv run mypy src              # 0 errors across 37 source files
+```
+
+---
+
+## Citation
+
+If you use **PyGraph** or **PyGraph-Bench-v1** in your research, please cite:
+
+```bibtex
+@misc{dang2026pygraph,
+  title  = {PyGraph: Intent-Conditioned, Relation-Aware Code GraphRAG for AI Research Repositories},
+  author = {Dang, Van Long},
+  year   = {2026},
+  url    = {https://github.com/natsumekafka/pygraph}
+}
 ```

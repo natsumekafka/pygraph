@@ -115,7 +115,7 @@
       "question": "How does `OverrideAttnProcessors` temporarily swap attention processors during DDIM inversion?",
       "language": "en",
       "query_type": "SEMANTIC",
-      "expected_answer": "`OverrideAttnProcessors` is a context manager in `inference/ddim_inversion.py` whose `__enter__` backs up `transformer.attn_processors` and sets new processors, and whose `__exit__` restores the original processors.",
+      "expected_answer": "`OverrideAttnProcessors` is a context manager in `inference/ddim_inversion.py` whose `__enter__` iterates over `self.transformer.transformer_blocks`, backs up each `block.attn1.get_processor()` in `self.original_processors[id(block)]`, and sets `CogVideoXAttnProcessor2_0ForDDIMInversion()` via `block.attn1.set_processor(...)`, while `__exit__` restores the original processors.",
       "relevant_files": ["inference/ddim_inversion.py"],
       "relevant_symbols": ["OverrideAttnProcessors"],
       "evidence": [

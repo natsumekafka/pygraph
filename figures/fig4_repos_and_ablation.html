@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figure 4 — Cross-Domain Generalization &amp; Ablation Study</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .toolbar {
+      width: 100%;
+      max-width: 1240px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toolbar span { font-size: 13px; color: #475569; }
+    .toolbar strong { color: #073957; }
+    .actions { display: flex; gap: 8px; }
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: #0b5582; color: #0b5582; background: #e9f2f8; }
+    .btn-primary { background: #0b5582; border-color: #0b5582; color: #ffffff; }
+    .btn-primary:hover { background: #073957; color: #ffffff; }
+    .stage-wrap {
+      width: 100%;
+      max-width: 1240px;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid #dbe3ec;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      padding: 16px;
+    }
+    svg.fig-svg { width: 100%; height: auto; display: block; }
+    .bar-hover { transition: opacity 0.14s ease; }
+    .bar-hover:hover { opacity: 0.84; }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .toolbar { display: none; }
+      .stage-wrap { box-shadow: none; border: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span><strong>Figure 4 — Cross-Domain Generalization &amp; Ablation Study</strong> — Held-Out Test Split (n = 144 answerable, 4 flagship AI repos)</span>
+    <div class="actions">
+      <button class="btn" onclick="downloadSVG()">Download SVG</button>
+      <button class="btn btn-primary" onclick="window.print()">Print / Export PDF</button>
+    </div>
+  </div>
+  <div class="stage-wrap">
+    <svg id="fig3" class="fig-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 488">
+<defs><linearGradient id="f3-p1-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0D6296" /><stop offset="100%" stop-color="#073E61" /></linearGradient><linearGradient id="f3-p1-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0D6296" /><stop offset="100%" stop-color="#073E61" /></linearGradient></defs>
+<rect width="1240" height="488" fill="#FFFFFF" />
+<line x1="624" y1="54" x2="624" y2="424" stroke="#E2E8F0" stroke-width="1.2" />
+<text x="62" y="28" font-size="13.5" font-weight="800" fill="#073957">(a) Per-Repository Recall@5</text>
+<rect x="62" y="40" width="536" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+<rect x="78.0" y="48.5" width="11" height="11" rx="2.5" fill="#94A3B8" stroke="#475569" stroke-width="1.1" />
+<text x="94.0" y="57.8" font-size="9.8" font-weight="600" fill="#334155">Dense RAG</text>
+<rect x="174.0" y="48.5" width="11" height="11" rx="2.5" fill="#7DD3C8" stroke="#0F766E" stroke-width="1.1" />
+<text x="190.0" y="57.8" font-size="9.8" font-weight="600" fill="#334155">Hybrid BM25</text>
+<rect x="282.0" y="48.5" width="11" height="11" rx="2.5" fill="#93C5FD" stroke="#2563EB" stroke-width="1.1" />
+<text x="298.0" y="57.8" font-size="9.8" font-weight="600" fill="#334155">Ego-Graph</text>
+<rect x="378.0" y="48.5" width="11" height="11" rx="2.5" fill="#F5C982" stroke="#C2842C" stroke-width="1.1" />
+<text x="394.0" y="57.8" font-size="9.8" font-weight="600" fill="#334155">HippoRAG-PPR</text>
+<rect x="498.0" y="48.5" width="11" height="11" rx="2.5" fill="#0B5582" stroke="#073957" stroke-width="1.1" />
+<text x="514.0" y="57.8" font-size="9.8" font-weight="800" fill="#073957">PyGraph</text>
+<line x1="62" y1="384.0" x2="598" y2="384.0" stroke="#94A3B8" stroke-width="1" />
+<text x="53" y="388.0" text-anchor="end" font-size="10.5" fill="#475569">0.0</text>
+<line x1="62" y1="328.0" x2="598" y2="328.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="53" y="332.0" text-anchor="end" font-size="10.5" fill="#475569">0.2</text>
+<line x1="62" y1="272.0" x2="598" y2="272.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="53" y="276.0" text-anchor="end" font-size="10.5" fill="#475569">0.4</text>
+<line x1="62" y1="216.0" x2="598" y2="216.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="53" y="220.0" text-anchor="end" font-size="10.5" fill="#475569">0.6</text>
+<line x1="62" y1="160.0" x2="598" y2="160.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="53" y="164.0" text-anchor="end" font-size="10.5" fill="#475569">0.8</text>
+<line x1="62" y1="104.0" x2="598" y2="104.0" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="53" y="108.0" text-anchor="end" font-size="10.5" fill="#475569">1.0</text>
+<line x1="62" y1="82" x2="62" y2="384" stroke="#94A3B8" stroke-width="1.1" />
+<text x="20" y="233.0" text-anchor="middle" font-size="11.8" font-weight="800" fill="#0F172A" transform="rotate(-90 20 233.0)">Recall@5</text>
+<g class="bar-hover"><title>dinov3 · Dense RAG: R@5=0.558</title><rect x="75.2" y="227.7" width="19.5" height="156.3" rx="2.5" fill="#94A3B8" stroke="#475569" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dinov3 · Hybrid BM25: R@5=0.582</title><rect x="97.2" y="221.2" width="19.5" height="162.8" rx="2.5" fill="#7DD3C8" stroke="#0F766E" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dinov3 · Ego-Graph: R@5=0.558</title><rect x="119.2" y="227.7" width="19.5" height="156.3" rx="2.5" fill="#93C5FD" stroke="#2563EB" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dinov3 · HippoRAG-PPR: R@5=0.479</title><rect x="141.2" y="250.0" width="19.5" height="134.0" rx="2.5" fill="#F5C982" stroke="#C2842C" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dinov3 · PyGraph: R@5=0.849</title><rect x="163.2" y="146.4" width="19.5" height="237.6" rx="2.5" fill="url(#f3-p1-v)" stroke="#073957" stroke-width="1.3" /></g>
+<text x="173.0" y="140.4" text-anchor="middle" font-size="10.2" font-weight="800" fill="#073957">0.85</text>
+<text x="129.0" y="403" text-anchor="middle" font-size="11.8" font-weight="800" fill="#0F172A">dinov3</text>
+<rect x="82.6" y="410" width="92.8" height="19" rx="9.5" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1" />
+<text x="129.0" y="422.8" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0B5582">CV · PyTorch</text>
+<g class="bar-hover"><title>CogVideo · Dense RAG: R@5=0.414</title><rect x="209.2" y="268.1" width="19.5" height="115.9" rx="2.5" fill="#94A3B8" stroke="#475569" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>CogVideo · Hybrid BM25: R@5=0.392</title><rect x="231.2" y="274.3" width="19.5" height="109.7" rx="2.5" fill="#7DD3C8" stroke="#0F766E" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>CogVideo · Ego-Graph: R@5=0.414</title><rect x="253.2" y="268.1" width="19.5" height="115.9" rx="2.5" fill="#93C5FD" stroke="#2563EB" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>CogVideo · HippoRAG-PPR: R@5=0.355</title><rect x="275.2" y="284.7" width="19.5" height="99.3" rx="2.5" fill="#F5C982" stroke="#C2842C" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>CogVideo · PyGraph: R@5=0.759</title><rect x="297.2" y="171.5" width="19.5" height="212.5" rx="2.5" fill="url(#f3-p1-v)" stroke="#073957" stroke-width="1.3" /></g>
+<text x="307.0" y="165.5" text-anchor="middle" font-size="10.2" font-weight="800" fill="#073957">0.76</text>
+<text x="263.0" y="403" text-anchor="middle" font-size="11.8" font-weight="800" fill="#0F172A">CogVideo</text>
+<rect x="207.0" y="410" width="112.0" height="19" rx="9.5" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1" />
+<text x="263.0" y="422.8" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0B5582">Video · PyTorch</text>
+<g class="bar-hover"><title>alphafold3 · Dense RAG: R@5=0.503</title><rect x="343.2" y="243.2" width="19.5" height="140.8" rx="2.5" fill="#94A3B8" stroke="#475569" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>alphafold3 · Hybrid BM25: R@5=0.535</title><rect x="365.2" y="234.1" width="19.5" height="149.9" rx="2.5" fill="#7DD3C8" stroke="#0F766E" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>alphafold3 · Ego-Graph: R@5=0.503</title><rect x="387.2" y="243.2" width="19.5" height="140.8" rx="2.5" fill="#93C5FD" stroke="#2563EB" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>alphafold3 · HippoRAG-PPR: R@5=0.416</title><rect x="409.2" y="267.5" width="19.5" height="116.5" rx="2.5" fill="#F5C982" stroke="#C2842C" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>alphafold3 · PyGraph: R@5=0.851</title><rect x="431.2" y="145.7" width="19.5" height="238.3" rx="2.5" fill="url(#f3-p1-v)" stroke="#073957" stroke-width="1.3" /></g>
+<text x="441.0" y="139.7" text-anchor="middle" font-size="10.2" font-weight="800" fill="#073957">0.85</text>
+<text x="397.0" y="403" text-anchor="middle" font-size="11.8" font-weight="800" fill="#0F172A">alphafold3</text>
+<rect x="341.0" y="410" width="112.0" height="19" rx="9.5" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1" />
+<text x="397.0" y="422.8" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0B5582">Bio · JAX/Haiku</text>
+<g class="bar-hover"><title>dspy · Dense RAG: R@5=0.473</title><rect x="477.2" y="251.5" width="19.5" height="132.5" rx="2.5" fill="#94A3B8" stroke="#475569" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dspy · Hybrid BM25: R@5=0.447</title><rect x="499.2" y="258.9" width="19.5" height="125.1" rx="2.5" fill="#7DD3C8" stroke="#0F766E" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dspy · Ego-Graph: R@5=0.473</title><rect x="521.2" y="251.5" width="19.5" height="132.5" rx="2.5" fill="#93C5FD" stroke="#2563EB" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dspy · HippoRAG-PPR: R@5=0.318</title><rect x="543.2" y="294.9" width="19.5" height="89.1" rx="2.5" fill="#F5C982" stroke="#C2842C" stroke-width="0.9" /></g>
+<g class="bar-hover"><title>dspy · PyGraph: R@5=0.782</title><rect x="565.2" y="165.1" width="19.5" height="218.9" rx="2.5" fill="url(#f3-p1-v)" stroke="#073957" stroke-width="1.3" /></g>
+<text x="575.0" y="159.1" text-anchor="middle" font-size="10.2" font-weight="800" fill="#073957">0.78</text>
+<text x="531.0" y="403" text-anchor="middle" font-size="11.8" font-weight="800" fill="#0F172A">dspy</text>
+<rect x="468.6" y="410" width="124.8" height="19" rx="9.5" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1" />
+<text x="531.0" y="422.8" text-anchor="middle" font-size="9.8" font-weight="700" fill="#0B5582">LLM · Python + NB</text>
+<text x="650" y="28" font-size="13.5" font-weight="800" fill="#073957">(b) Component Ablation</text>
+<rect x="650" y="40" width="550" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+<rect x="706" y="48" width="12" height="12" rx="2.5" fill="#0B5582" stroke="#073957" stroke-width="1.1" />
+<text x="725" y="58" font-size="10.4" font-weight="700" fill="#073957">Full Model</text>
+<rect x="846" y="48" width="12" height="12" rx="2.5" fill="#93C5FD" stroke="#3B82F6" stroke-width="1.1" />
+<text x="865" y="58" font-size="10.4" font-weight="600" fill="#334155">Ablated Variant</text>
+<line x1="1012" y1="54" x2="1030" y2="54" stroke="#DC2626" stroke-width="2" />
+<line x1="1012" y1="49.5" x2="1012" y2="58.5" stroke="#DC2626" stroke-width="2" />
+<line x1="1030" y1="49.5" x2="1030" y2="58.5" stroke="#DC2626" stroke-width="2" />
+<text x="1038" y="58" font-size="10.4" font-weight="600" fill="#334155">95% Bootstrap CI</text>
+<line x1="795.0" y1="82" x2="795.0" y2="384" stroke="#94A3B8" stroke-width="1" />
+<text x="795.0" y="402" text-anchor="middle" font-size="10.5" fill="#475569">0.0</text>
+<line x1="876.0" y1="82" x2="876.0" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="876.0" y="402" text-anchor="middle" font-size="10.5" fill="#475569">0.2</text>
+<line x1="957.0" y1="82" x2="957.0" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="957.0" y="402" text-anchor="middle" font-size="10.5" fill="#475569">0.4</text>
+<line x1="1038.0" y1="82" x2="1038.0" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="1038.0" y="402" text-anchor="middle" font-size="10.5" fill="#475569">0.6</text>
+<line x1="1119.0" y1="82" x2="1119.0" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="1119.0" y="402" text-anchor="middle" font-size="10.5" fill="#475569">0.8</text>
+<line x1="1200.0" y1="82" x2="1200.0" y2="384" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,3" />
+<text x="1200.0" y="402" text-anchor="middle" font-size="10.5" fill="#475569">1.0</text>
+<text x="997.5" y="420" text-anchor="middle" font-size="11.2" font-weight="800" fill="#0F172A">Recall@5</text>
+<text x="717" y="116.2" text-anchor="middle" font-size="11.8" font-weight="800" fill="#073957">PyGraph</text>
+<g class="bar-hover"><title>PyGraph: R@5=0.810 (95% CI [0.757, 0.862]), nDCG@5=0.786</title><rect x="795" y="97.2" width="328.1" height="30.0" rx="5" fill="url(#f3-p1-h)" stroke="#073957" stroke-width="1.2" /></g>
+<text x="1089.5" y="116.7" text-anchor="end" font-size="11.5" font-weight="800" fill="#FFFFFF">0.810</text>
+<line x1="1101.5" y1="112.2" x2="1144.0" y2="112.2" stroke="#EF4444" stroke-width="2.1" />
+<line x1="1101.5" y1="106.7" x2="1101.5" y2="117.7" stroke="#EF4444" stroke-width="2.1" />
+<line x1="1144.0" y1="106.7" x2="1144.0" y2="117.7" stroke="#EF4444" stroke-width="2.1" />
+<text x="654" y="176.6" text-anchor="start" font-size="11.4" font-weight="700" fill="#1E293B">− Edge Direction</text>
+<g class="bar-hover"><title>− Edge Direction: R@5=0.719 (95% CI [0.659, 0.777]), Δ=−0.091 (p<0.001), nDCG@5=0.670</title><rect x="795" y="157.6" width="291.0" height="30.0" rx="5" fill="#93C5FD" stroke="#3B82F6" stroke-width="1.2" /></g>
+<text x="1049.8" y="177.1" text-anchor="end" font-size="11.5" font-weight="800" fill="#073957">0.719</text>
+<line x1="1061.8" y1="172.6" x2="1109.5" y2="172.6" stroke="#DC2626" stroke-width="2.1" />
+<line x1="1061.8" y1="167.1" x2="1061.8" y2="178.1" stroke="#DC2626" stroke-width="2.1" />
+<line x1="1109.5" y1="167.1" x2="1109.5" y2="178.1" stroke="#DC2626" stroke-width="2.1" />
+<text x="654" y="237.0" text-anchor="start" font-size="11.4" font-weight="700" fill="#1E293B">− Relation Typing</text>
+<g class="bar-hover"><title>− Relation Typing: R@5=0.685 (95% CI [0.622, 0.746]), Δ=−0.125 (p<0.001), nDCG@5=0.635</title><rect x="795" y="218.0" width="277.5" height="30.0" rx="5" fill="#93C5FD" stroke="#3B82F6" stroke-width="1.2" /></g>
+<text x="1035.0" y="237.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#073957">0.685</text>
+<line x1="1047.0" y1="233.0" x2="1097.3" y2="233.0" stroke="#DC2626" stroke-width="2.1" />
+<line x1="1047.0" y1="227.5" x2="1047.0" y2="238.5" stroke="#DC2626" stroke-width="2.1" />
+<line x1="1097.3" y1="227.5" x2="1097.3" y2="238.5" stroke="#DC2626" stroke-width="2.1" />
+<text x="654" y="297.4" text-anchor="start" font-size="11.4" font-weight="700" fill="#1E293B">− Vector Seeds</text>
+<g class="bar-hover"><title>− Vector Seeds: R@5=0.655 (95% CI [0.582, 0.725]), Δ=−0.155 (p<0.001), nDCG@5=0.633</title><rect x="795" y="278.4" width="265.2" height="30.0" rx="5" fill="#93C5FD" stroke="#3B82F6" stroke-width="1.2" /></g>
+<text x="1018.6" y="297.9" text-anchor="end" font-size="11.5" font-weight="800" fill="#073957">0.655</text>
+<line x1="1030.6" y1="293.4" x2="1088.6" y2="293.4" stroke="#DC2626" stroke-width="2.1" />
+<line x1="1030.6" y1="287.9" x2="1030.6" y2="298.9" stroke="#DC2626" stroke-width="2.1" />
+<line x1="1088.6" y1="287.9" x2="1088.6" y2="298.9" stroke="#DC2626" stroke-width="2.1" />
+<text x="654" y="357.8" text-anchor="start" font-size="11.4" font-weight="700" fill="#1E293B">− KG Symbol Link</text>
+<g class="bar-hover"><title>− KG Symbol Link: R@5=0.548 (95% CI [0.486, 0.613]), Δ=−0.262 (p<0.001), nDCG@5=0.496</title><rect x="795" y="338.8" width="222.1" height="30.0" rx="5" fill="#93C5FD" stroke="#3B82F6" stroke-width="1.2" /></g>
+<text x="979.9" y="358.3" text-anchor="end" font-size="11.5" font-weight="800" fill="#073957">0.548</text>
+<line x1="991.9" y1="353.8" x2="1043.3" y2="353.8" stroke="#DC2626" stroke-width="2.1" />
+<line x1="991.9" y1="348.3" x2="991.9" y2="359.3" stroke="#DC2626" stroke-width="2.1" />
+<line x1="1043.3" y1="348.3" x2="1043.3" y2="359.3" stroke="#DC2626" stroke-width="2.1" />
+<rect x="305" y="446" width="630" height="30" rx="15" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+<text x="620" y="465" text-anchor="middle" font-size="11.0" font-weight="700" fill="#073957"><tspan font-weight="800" fill="#0B5582">TEST DATASET:</tspan>  144 answerable questions · 36 questions / repository (4 repositories)</text>
+</svg>
+  </div>
+  <script>
+    function downloadSVG() {
+      const svg = document.getElementById("fig3");
+      const source = new XMLSerializer().serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fig4_repos_and_ablation.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

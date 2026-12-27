@@ -495,5 +495,26 @@ def visualize(repo_name: str, physics: bool, include_external: bool) -> None:
     )
 
 
+@app.command()
+@click.option("--host", default="127.0.0.1", show_default=True, help="Host interface to bind.")
+@click.option("--port", "-p", type=int, default=8000, show_default=True, help="Port to listen on.")
+def web(host: str, port: int) -> None:
+    """Launch the PyGraph interactive web demo (KG Explorer + Relation-Aware Q&A)."""
+    import uvicorn
+
+    from pygraph.web.server import create_app
+
+    console.print(
+        Panel(
+            f"[bold cyan]PyGraph Interactive Web Demo[/bold cyan]\n"
+            f"URL: [bold green]http://{host}:{port}[/bold green]\n"
+            "Paste any GitHub Python repo URL or pick an indexed repo to explore its Code KG & Q&A.",
+            border_style="cyan",
+            expand=False,
+        )
+    )
+    uvicorn.run(create_app(), host=host, port=port, log_level="info")
+
+
 if __name__ == "__main__":
     app()

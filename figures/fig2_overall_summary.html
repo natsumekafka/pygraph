@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figure 2 — Overall Multi-Metric Comparison</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .toolbar {
+      width: 100%;
+      max-width: 1240px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar span {
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .toolbar strong {
+      color: #073957;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: #0b5582;
+      color: #0b5582;
+      background: #e9f2f8;
+    }
+
+    .btn-primary {
+      background: #0b5582;
+      border-color: #0b5582;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #073957;
+      color: #ffffff;
+    }
+
+    .stage-wrap {
+      width: 100%;
+      max-width: 1240px;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid #dbe3ec;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      padding: 16px;
+    }
+
+    svg.fig-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .bar-hover {
+      transition: opacity 0.14s ease;
+    }
+
+    .bar-hover:hover {
+      opacity: 0.84;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+
+      .toolbar {
+        display: none;
+      }
+
+      .stage-wrap {
+        box-shadow: none;
+        border: none;
+        padding: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="toolbar">
+    <span><strong>Figure 2 — Overall Multi-Metric Comparison</strong> — Rows = Metrics (Held-Out Test Avg) · 5 Retrieval Strategies</span>
+    <div class="actions">
+      <button class="btn" onclick="downloadSVG()">Download SVG</button>
+      <button class="btn btn-primary" onclick="window.print()">Print / Export PDF</button>
+    </div>
+  </div>
+  <div class="stage-wrap">
+    <svg id="fig2_slide" class="fig-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 572">
+      <defs>
+        <linearGradient id="fig2s-cb" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#F8FAFC" />
+          <stop offset="50%" stop-color="#DBEAFE" />
+          <stop offset="100%" stop-color="#60A5FA" />
+        </linearGradient>
+        <linearGradient id="p1-hdr-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0D6296" />
+          <stop offset="100%" stop-color="#073E61" />
+        </linearGradient>
+      </defs>
+      <rect width="940" height="572" fill="#FFFFFF" />
+
+      <!-- Unified Ocean-Blue Header Cards (Light Ocean-Blue for Baselines, Deep Navy for Proposed) -->
+      <!-- Baseline 1 -->
+      <rect x="242" y="10" width="130" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="307.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4"
+        fill="#0B5582">BASELINE 1</text>
+      <text x="307.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">Dense RAG</text>
+
+      <!-- Baseline 2 -->
+      <rect x="378" y="10" width="130" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="443.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4"
+        fill="#0B5582">BASELINE 2</text>
+      <text x="443.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">Hybrid BM25</text>
+
+      <!-- Baseline 3 -->
+      <rect x="514" y="10" width="130" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="579.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4"
+        fill="#0B5582">BASELINE 3</text>
+      <text x="579.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">Ego-Graph</text>
+
+      <!-- Baseline 4 -->
+      <rect x="650" y="10" width="130" height="40" rx="7" fill="#E8F2FA" stroke="#8CBBE0" stroke-width="1.2" />
+      <text x="715.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.4"
+        fill="#0B5582">BASELINE 4</text>
+      <text x="715.0" y="42.5" text-anchor="middle" font-size="12" font-weight="800" fill="#073957">HippoRAG-PPR</text>
+
+      <!-- Proposed (PyGraph) — solid deep ocean-navy in the exact same blue family -->
+      <rect x="783" y="10" width="136" height="40" rx="7" fill="url(#p1-hdr-grad)" stroke="#073957"
+        stroke-width="1.2" />
+      <text x="851.0" y="26.5" text-anchor="middle" font-size="9.8" font-weight="800" letter-spacing="0.7"
+        fill="#BAE6FD">PROPOSED</text>
+      <text x="851.0" y="43.0" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">PyGraph</text>
+
+      <rect x="783" y="56" width="136" height="449.0" rx="9" fill="#EFF6FF" stroke="#0B5582" stroke-width="2" />
+      <rect x="16" y="60.0" width="4" height="277.0" rx="2" fill="#0B5582" />
+      <text x="27" y="202.5" font-size="10.5" font-weight="800" fill="#0B5582">Retrieval</text>
+      <rect x="16" y="360.0" width="4" height="136.0" rx="2" fill="#0F766E" />
+      <text x="27" y="432.0" font-size="10.5" font-weight="800" fill="#0F766E">End-to-End</text>
+      <text x="228" y="85.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">Recall@5</text>
+      <g class="bar-hover">
+        <title>B1 · Recall@5 = 0.487</title>
+        <rect x="242" y="60.0" width="130" height="42" rx="6" fill="#dceafe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="86.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.487</text>
+      <g class="bar-hover">
+        <title>B2 · Recall@5 = 0.489</title>
+        <rect x="378" y="60.0" width="130" height="42" rx="6" fill="#dceafe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="86.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.489</text>
+      <g class="bar-hover">
+        <title>B3 · Recall@5 = 0.487</title>
+        <rect x="514" y="60.0" width="130" height="42" rx="6" fill="#dceafe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="86.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.487</text>
+      <g class="bar-hover">
+        <title>B4 · Recall@5 = 0.392</title>
+        <rect x="650" y="60.0" width="130" height="42" rx="6" fill="#e1edfe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="86.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.392</text>
+      <g class="bar-hover">
+        <title>P1 · Recall@5 = 0.810</title>
+        <rect x="786" y="60.0" width="130" height="42" rx="6" fill="#8fbffc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="86.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.810</text>
+      <text x="228" y="132.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">Recall@10</text>
+      <g class="bar-hover">
+        <title>B1 · Recall@10 = 0.590</title>
+        <rect x="242" y="107.0" width="130" height="42" rx="6" fill="#c5defd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="133.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.590</text>
+      <g class="bar-hover">
+        <title>B2 · Recall@10 = 0.628</title>
+        <rect x="378" y="107.0" width="130" height="42" rx="6" fill="#bbd8fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="133.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.628</text>
+      <g class="bar-hover">
+        <title>B3 · Recall@10 = 0.613</title>
+        <rect x="514" y="107.0" width="130" height="42" rx="6" fill="#bfdafd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="133.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.613</text>
+      <g class="bar-hover">
+        <title>B4 · Recall@10 = 0.539</title>
+        <rect x="650" y="107.0" width="130" height="42" rx="6" fill="#d1e5fe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="133.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.539</text>
+      <g class="bar-hover">
+        <title>P1 · Recall@10 = 0.865</title>
+        <rect x="786" y="107.0" width="130" height="42" rx="6" fill="#81b8fb" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="133.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.865</text>
+      <text x="228" y="179.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">Precision@5</text>
+      <g class="bar-hover">
+        <title>B1 · Precision@5 = 0.225</title>
+        <rect x="242" y="154.0" width="130" height="42" rx="6" fill="#ebf3fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="180.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.225</text>
+      <g class="bar-hover">
+        <title>B2 · Precision@5 = 0.229</title>
+        <rect x="378" y="154.0" width="130" height="42" rx="6" fill="#ebf3fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="180.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.229</text>
+      <g class="bar-hover">
+        <title>B3 · Precision@5 = 0.225</title>
+        <rect x="514" y="154.0" width="130" height="42" rx="6" fill="#ebf3fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="180.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.225</text>
+      <g class="bar-hover">
+        <title>B4 · Precision@5 = 0.192</title>
+        <rect x="650" y="154.0" width="130" height="42" rx="6" fill="#edf4fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="180.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.192</text>
+      <g class="bar-hover">
+        <title>P1 · Precision@5 = 0.444</title>
+        <rect x="786" y="154.0" width="130" height="42" rx="6" fill="#deecfe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="180.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.444</text>
+      <text x="228" y="226.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">F1@5</text>
+      <g class="bar-hover">
+        <title>B1 · F1@5 = 0.292</title>
+        <rect x="242" y="201.0" width="130" height="42" rx="6" fill="#e7f1fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="227.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.292</text>
+      <g class="bar-hover">
+        <title>B2 · F1@5 = 0.297</title>
+        <rect x="378" y="201.0" width="130" height="42" rx="6" fill="#e7f0fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="227.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.297</text>
+      <g class="bar-hover">
+        <title>B3 · F1@5 = 0.292</title>
+        <rect x="514" y="201.0" width="130" height="42" rx="6" fill="#e7f1fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="227.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.292</text>
+      <g class="bar-hover">
+        <title>B4 · F1@5 = 0.242</title>
+        <rect x="650" y="201.0" width="130" height="42" rx="6" fill="#eaf2fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="227.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.242</text>
+      <g class="bar-hover">
+        <title>P1 · F1@5 = 0.548</title>
+        <rect x="786" y="201.0" width="130" height="42" rx="6" fill="#cfe3fe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="227.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.548</text>
+      <text x="228" y="273.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">MRR</text>
+      <g class="bar-hover">
+        <title>B1 · MRR = 0.499</title>
+        <rect x="242" y="248.0" width="130" height="42" rx="6" fill="#dbeafe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="274.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.499</text>
+      <g class="bar-hover">
+        <title>B2 · MRR = 0.490</title>
+        <rect x="378" y="248.0" width="130" height="42" rx="6" fill="#dceafe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="274.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.490</text>
+      <g class="bar-hover">
+        <title>B3 · MRR = 0.501</title>
+        <rect x="514" y="248.0" width="130" height="42" rx="6" fill="#dbeafe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="274.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.501</text>
+      <g class="bar-hover">
+        <title>B4 · MRR = 0.376</title>
+        <rect x="650" y="248.0" width="130" height="42" rx="6" fill="#e2eefe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="274.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.376</text>
+      <g class="bar-hover">
+        <title>P1 · MRR = 0.842</title>
+        <rect x="786" y="248.0" width="130" height="42" rx="6" fill="#87bbfb" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="274.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.842</text>
+      <text x="228" y="320.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">nDCG@5</text>
+      <g class="bar-hover">
+        <title>B1 · nDCG@5 = 0.423</title>
+        <rect x="242" y="295.0" width="130" height="42" rx="6" fill="#dfecfe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="321.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.423</text>
+      <g class="bar-hover">
+        <title>B2 · nDCG@5 = 0.420</title>
+        <rect x="378" y="295.0" width="130" height="42" rx="6" fill="#e0edfe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="321.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.420</text>
+      <g class="bar-hover">
+        <title>B3 · nDCG@5 = 0.423</title>
+        <rect x="514" y="295.0" width="130" height="42" rx="6" fill="#dfecfe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="321.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.423</text>
+      <g class="bar-hover">
+        <title>B4 · nDCG@5 = 0.314</title>
+        <rect x="650" y="295.0" width="130" height="42" rx="6" fill="#e6f0fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="321.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.314</text>
+      <g class="bar-hover">
+        <title>P1 · nDCG@5 = 0.787</title>
+        <rect x="786" y="295.0" width="130" height="42" rx="6" fill="#95c2fc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="321.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.787</text>
+      <text x="228" y="385.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">Answer Symbol Recall</text>
+      <g class="bar-hover">
+        <title>B1 · Answer Sym. Recall = 0.752</title>
+        <rect x="242" y="360.0" width="130" height="42" rx="6" fill="#9dc7fc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="386.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.752</text>
+      <g class="bar-hover">
+        <title>B2 · Answer Sym. Recall = 0.743</title>
+        <rect x="378" y="360.0" width="130" height="42" rx="6" fill="#9fc8fc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="386.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.743</text>
+      <g class="bar-hover">
+        <title>B3 · Answer Sym. Recall = 0.797</title>
+        <rect x="514" y="360.0" width="130" height="42" rx="6" fill="#92c1fc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="386.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.797</text>
+      <g class="bar-hover">
+        <title>B4 · Answer Sym. Recall = 0.705</title>
+        <rect x="650" y="360.0" width="130" height="42" rx="6" fill="#a9cefc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="386.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.705</text>
+      <g class="bar-hover">
+        <title>P1 · Answer Sym. Recall = 0.865</title>
+        <rect x="786" y="360.0" width="130" height="42" rx="6" fill="#81b8fb" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="386.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.865</text>
+      <text x="228" y="432.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">Gold Citation
+        Hit</text>
+      <g class="bar-hover">
+        <title>B1 · Gold Citation Hit = 0.535</title>
+        <rect x="242" y="407.0" width="130" height="42" rx="6" fill="#d2e5fe" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="433.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.535</text>
+      <g class="bar-hover">
+        <title>B2 · Gold Citation Hit = 0.569</title>
+        <rect x="378" y="407.0" width="130" height="42" rx="6" fill="#cae0fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="433.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.569</text>
+      <g class="bar-hover">
+        <title>B3 · Gold Citation Hit = 0.618</title>
+        <rect x="514" y="407.0" width="130" height="42" rx="6" fill="#bedafd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="433.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.618</text>
+      <g class="bar-hover">
+        <title>B4 · Gold Citation Hit = 0.632</title>
+        <rect x="650" y="407.0" width="130" height="42" rx="6" fill="#bbd8fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="433.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.632</text>
+      <g class="bar-hover">
+        <title>P1 · Gold Citation Hit = 0.639</title>
+        <rect x="786" y="407.0" width="130" height="42" rx="6" fill="#b9d7fd" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="433.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#0F172A">0.639</text>
+      <text x="228" y="479.5" text-anchor="end" font-size="11.5" font-weight="800" fill="#0F172A">Abstention F1</text>
+      <g class="bar-hover">
+        <title>B1 · Abstention F1 = 0.812</title>
+        <rect x="242" y="454.0" width="130" height="42" rx="6" fill="#8ebffc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="307.0" y="480.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.812</text>
+      <g class="bar-hover">
+        <title>B2 · Abstention F1 = 0.849</title>
+        <rect x="378" y="454.0" width="130" height="42" rx="6" fill="#85bafb" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="443.0" y="480.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.849</text>
+      <g class="bar-hover">
+        <title>B3 · Abstention F1 = 0.849</title>
+        <rect x="514" y="454.0" width="130" height="42" rx="6" fill="#85bafb" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="579.0" y="480.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.849</text>
+      <g class="bar-hover">
+        <title>B4 · Abstention F1 = 0.743</title>
+        <rect x="650" y="454.0" width="130" height="42" rx="6" fill="#9fc8fc" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="715.0" y="480.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.743</text>
+      <g class="bar-hover">
+        <title>P1 · Abstention F1 = 0.938</title>
+        <rect x="786" y="454.0" width="130" height="42" rx="6" fill="#6faefa" stroke="#CBD5E1" stroke-width="0.9" />
+      </g>
+      <text x="851.0" y="480.0" text-anchor="middle" font-size="14.2" font-weight="800" fill="#073957">0.938</text>
+      <!-- Compact Single-Frame Footer: 4-Field Setup Strip (Left) + Score Scale (Right) -->
+      <rect x="16" y="518" width="708" height="42" rx="8" fill="#F4F9FD" stroke="#BFD9EE" stroke-width="1.1" />
+      <line x1="232" y1="525" x2="232" y2="553" stroke="#D6E6F4" stroke-width="1.1" />
+      <line x1="448" y1="525" x2="448" y2="553" stroke="#D6E6F4" stroke-width="1.1" />
+      <line x1="572" y1="525" x2="572" y2="553" stroke="#D6E6F4" stroke-width="1.1" />
+
+      <text x="26" y="533" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0B5582">TEST DATASET</text>
+      <text x="26" y="549.5" font-size="9.5" font-weight="800" fill="#0F172A">160 questions (144 + 16 unanswerable)</text>
+
+      <text x="242" y="533" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0B5582">REPOSITORIES (4)</text>
+      <text x="242" y="549.5" font-size="9.5" font-weight="800" fill="#0F172A">dinov3, CogVideo, alphafold3, dspy</text>
+
+      <text x="458" y="533" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0B5582">LOCAL LLM</text>
+      <text x="458" y="549.5" font-size="9.5" font-weight="800" fill="#0F172A">qwen2.5-coder:3b</text>
+
+      <text x="582" y="533" font-size="8.4" font-weight="800" letter-spacing="0.4" fill="#0B5582">EMBEDDING</text>
+      <text x="582" y="549.5" font-size="9.5" font-weight="800" fill="#0F172A">qwen3-embedding:0.6b</text>
+
+      <text x="738" y="531" font-size="8.6" font-weight="800" letter-spacing="0.4" fill="#475569">SCORE</text>
+      <rect x="738" y="536" width="181" height="10" rx="4" fill="url(#fig2s-cb)" stroke="#CBD5E1" />
+      <text x="738" y="557" text-anchor="start" font-size="9.2" fill="#475569">0.0</text>
+      <text x="828.5" y="557" text-anchor="middle" font-size="9.2" fill="#475569">0.5</text>
+      <text x="919" y="557" text-anchor="end" font-size="9.2" fill="#475569">1.0</text>
+    </svg>
+  </div>
+  <script>
+    function downloadSVG() {
+      const svg = document.getElementById("fig2_slide");
+      const source = new XMLSerializer().serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fig2_overall_summary.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+
+</html>
