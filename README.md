@@ -4,6 +4,7 @@
 ![Local GPU](https://img.shields.io/badge/Hardware-Local%204%20GB%20VRAM%20(Ollama)-0B5582)
 ![Benchmark](https://img.shields.io/badge/PyGraph--Bench--v1-240%20Verified%20Qs-0F766E)
 ![Tests](https://img.shields.io/badge/Tests-133%20Passed%20%7C%200%20Mypy%2FRuff%20Errors-16A34A)
+![License: MIT](https://img.shields.io/badge/License-MIT-0284C7)
 
 **PyGraph** is a 100% local, zero-cloud Code Knowledge Graph Retrieval-Augmented Generation (**Code GraphRAG**) framework for Python AI research repositories (`.py` + `.ipynb`). It combines static AST/notebook code graph construction, graph-aware symbol linking, and intent-conditioned typed BFS with target-hop affinity and weighted Reciprocal Rank Fusion (RRF) to answer structural, multi-hop, semantic, and notebook-grounded repository questions with verifiable line/cell citations and fair abstention gating.
 
@@ -260,3 +261,9 @@ If you use **PyGraph** or **PyGraph-Bench-v1** in your research, please cite:
   url    = {https://github.com/natsumekafka/pygraph}
 }
 ```
+
+---
+
+## License
+
+This project is released under the [MIT License](LICENSE).

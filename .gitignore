@@ -59,6 +59,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Local planning notes & thesis manuscript
+# Local planning notes, slide assets & thesis manuscript
 *_PLAN.md
 word/
+slidefig/

@@ -1121,9 +1121,10 @@ function focus3DNode(entityId) {
 function compute3DSphereCoords(rawNodes, isSubgraph) {
   const coords = new Map();
   if (isSubgraph) {
-    const seeds = rawNodes.filter((n) => n.data.role === "seed");
-    const hop1 = rawNodes.filter((n) => n.data.role !== "seed" && (n.data.hop ?? 1) <= 1);
-    const hop2 = rawNodes.filter((n) => n.data.role !== "seed" && (n.data.hop ?? 1) > 1);
+    const isSeedRole = (r) => r === "seed" || r === "seed_evidence";
+    const seeds = rawNodes.filter((n) => isSeedRole(n.data.role));
+    const hop1 = rawNodes.filter((n) => !isSeedRole(n.data.role) && (n.data.hop ?? 1) <= 1);
+    const hop2 = rawNodes.filter((n) => !isSeedRole(n.data.role) && (n.data.hop ?? 1) > 1);
     seeds.forEach((n, i) => {
       const ang = (2 * Math.PI * i) / Math.max(1, seeds.length);
       const r = seeds.length > 1 ? 32 : 0;
@@ -1276,7 +1277,7 @@ function renderGraph3D(graphData, isSubgraph) {
     let color = d.color || "#38BDF8";
     let val = isRing ? 0.65 : Math.max(1.4, Math.min(8, (d.size || 14) * 0.24));
 
-    if (role === "seed") {
+    if (role === "seed" || role === "seed_evidence") {
       color = "#0EA5E9";
       val = 8.5;
     } else if (role === "evidence") {
@@ -1622,7 +1623,7 @@ function renderGraph(graphData, isSubgraph) {
     let borderW = 1.6;
     let size = isRing ? 5.2 : Math.max(9.5, Math.min(26, (d.size || 15) * 0.85));
 
-    if (role === "seed") {
+    if (role === "seed" || role === "seed_evidence") {
       bg = "#0EA5E9";
       border = "#E0F2FE";
       borderW = 3.2;
@@ -1686,8 +1687,11 @@ function renderGraph(graphData, isSubgraph) {
         ? false
         : {
             enabled: true,
-            color: role === "seed" || role === "focus" ? "rgba(56,189,248,0.55)" : "rgba(0,0,0,0.45)",
-            size: role === "seed" || role === "focus" ? 14 : 6,
+            color:
+              role === "seed" || role === "seed_evidence" || role === "focus"
+                ? "rgba(56,189,248,0.55)"
+                : "rgba(0,0,0,0.45)",
+            size: role === "seed" || role === "seed_evidence" || role === "focus" ? 14 : 6,
             x: 0,
             y: 0,
           },
@@ -1695,7 +1699,12 @@ function renderGraph(graphData, isSubgraph) {
         color: fontColor,
         size: isSubgraph ? 12 : isLarge ? 10.5 : 11.5,
         face: "Inter, system-ui, sans-serif",
-        bold: role === "seed" || role === "focus" || etype === "module" || etype === "class",
+        bold:
+          role === "seed" ||
+          role === "seed_evidence" ||
+          role === "focus" ||
+          etype === "module" ||
+          etype === "class",
         strokeWidth: isDark ? 3.2 : 2.6,
         strokeColor: fontStroke,
         vadjust: -3,

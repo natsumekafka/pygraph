@@ -3,6 +3,7 @@ name = "pygraph"
 version = "0.1.0"
 description = "GraphRAG-based Q&A system for Python AI/research source code repositories"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "Natsume Kafka", email = "natsumekafka@outlook.com" }
 ]
